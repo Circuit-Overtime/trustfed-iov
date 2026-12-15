@@ -26,16 +26,7 @@ Existing work usually addresses one of these problems in isolation, for example 
 
 \section{Proposed Solution}
 
-This project designs and implements TrustFed-IoV, a secure, trust- and energy-aware hierarchical FL framework for the IoV. Its main components are:
-
-\begin{enumerate}
-\item a dynamic multi-factor trust model that combines packet forwarding, model quality, communication reliability, mobility stability and participation history;
-\item an energy-aware participation score computed from battery level, processor frequency, mobility and channel quality, together with a learned predictor of how long a vehicle will stay within RSU coverage;
-\item trust- and energy-aware client selection and trust-weighted aggregation, with update weights $w_i \propto \alpha T_i + \beta E_i + \gamma D_i$;
-\item privacy protection through secure aggregation with pairwise masking and Shamir secret sharing, and optional differential privacy;
-\item communication compression through top-$k$ sparsification, stochastic quantisation, error feedback and adaptive upload frequency;
-\item an edge-assisted hierarchy in which vehicles report to RSUs, RSUs to edge servers and edge servers to the cloud, with support for FedAvg, FedProx, FedNova, FedDyn and SCAFFOLD.
-\end{enumerate}
+This project designs and implements TrustFed-IoV, a secure, trust- and energy-aware hierarchical FL framework for the IoV. Each vehicle receives a dynamic trust score and an energy-aware participation score, which together with a learned prediction of the vehicle's remaining time in RSU coverage drive client selection and the aggregation weights $w_i \propto \alpha T_i + \beta E_i + \gamma D_i$. Updates travel through a vehicle--RSU--edge--cloud hierarchy, are protected by secure aggregation and optional differential privacy, and are compressed before upload. The specific objectives are listed in Chapter~\ref{ch:objective}.
 
 Because no public dataset combines driving-behaviour labels with vehicle mobility and network conditions, the project also provides a simulation platform. It models vehicle mobility, the wireless channel, packet-level transfers and battery consumption, and it generates synthetic multivariate driving telemetry for a four-class driver-behaviour classification task.
 
