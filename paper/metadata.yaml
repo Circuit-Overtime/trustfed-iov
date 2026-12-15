@@ -7,7 +7,7 @@ title: "TrustFed-IoV: A Secure, Trust- and Energy-Aware Hierarchical Federated L
 report_type: "major project report"
 
 # Cover-page subject line and programme line.
-subject: "Subject: Major Project-I (YCS TODO)"          # TODO: confirm subject name and code
+subject: "Subject: Major Project-I (YCS 7204)"
 programme: "Bachelor of Technology in Computer Science and Engineering, 4th Year, 7th Semester"
 semester_line: "4th Year, 7th Semester"                   # used under the acknowledgement
 
@@ -15,26 +15,26 @@ month_year: "December 2026"
 
 # Team members (2-5). Order = order on the cover page and in the certificate.
 members:
-  - name: "TODO Member 1"
-    roll: "TODO"
+  - name: "Ayushman Bhattacharya"
+    roll: "23CS2021016"
+    jisu_id: "JISU/2023/1265"
+  - name: "Anwesha Chakraborty"
+    roll: "23CS2011024"
+    jisu_id: "JISU/2023/1049"
+  - name: "Srija Das"
+    roll: "23CS2011123"
+    jisu_id: "JISU/2023/1158"
+  - name: "Vivek Yadav"
+    roll: "23CS2011142"
     jisu_id: "TODO"
-  - name: "TODO Member 2"
-    roll: "TODO"
-    jisu_id: "TODO"
-  - name: "TODO Member 3"
-    roll: "TODO"
-    jisu_id: "TODO"
-  - name: "TODO Member 4"
-    roll: "TODO"
-    jisu_id: "TODO"
-  - name: "TODO Member 5"
-    roll: "TODO"
+  - name: "Shinjan Kundu"
+    roll: "23CS2011106"
     jisu_id: "TODO"
 
 supervisor:
-  name: "TODO Supervisor Name"
-  designation: "TODO Designation"
-  pronoun: "his"   # used in the acknowledgement ("for his guidance ..."); his | her | their
+  name: "Dr. Bidisha Bhabani"
+  designation: "Assistant Professor"
+  pronoun: "her"   # used in the acknowledgement ("for his guidance ..."); his | her | their
 
 hod:
   name: "Prof. Sandip Roy"
