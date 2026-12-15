@@ -318,6 +318,12 @@ class Experiment:
         self._train_time: dict[int, float] = {}
         self.selected_counts = np.zeros(V)
         self._energy_mark = float(self.net.energy.total_consumed())
+        self._operational_at_start = int(
+            (
+                np.asarray(self.net.energy.alive(), dtype=bool)
+                & (np.asarray(self.net.energy.batteries()) >= cfg.sim.min_battery)
+            ).sum()
+        )
         self._setup_done = True
 
     # ------------------------------------------------------------------ helpers
@@ -599,6 +605,13 @@ class Experiment:
             extra={
                 "eligible": int(len(candidates)),
                 "tx_success_rate": float(np.mean([t.success for t in txs])) if txs else 0.0,
+                # operational = alive with enough battery to take part in training
+                "operational_vehicles": int(
+                    (
+                        np.asarray(self.net.energy.alive(), dtype=bool)
+                        & (np.asarray(self.net.energy.batteries()) >= cfg.sim.min_battery)
+                    ).sum()
+                ),
                 "transfer_latency_s": float(np.mean(lat)) if lat else 0.0,
                 "v2i_pdr": float(stats.get("v2i_pdr", stats.get("pdr", 0.0))),
             },
@@ -656,6 +669,10 @@ class Experiment:
         it = self.rng.choice(len(self.y_test), n, replace=False)
         mia = M.membership_inference_auc(self.model, Xm[im], ym[im], self.X_test[it], self.y_test[it])
         det = M.detection_metrics(self.trust.scores(), self.malicious, cfg.security.trust_threshold)
+        if not self.malicious.any():  # detection is undefined without attackers
+            det = {"precision": None, "recall": None, "f1": None}
+        op_curve = [int(m.extra.get("operational_vehicles", m.alive_vehicles)) for m in h.rounds]
+        op0 = self._operational_at_start
         trust_now = np.asarray(self.trust.scores(), dtype=float)
         return {
             "name": cfg.name,
@@ -677,12 +694,19 @@ class Experiment:
                 up, down, self.dim, len(h.rounds)
             ),
             "total_energy_j": float(sum(h.curve("energy_j"))),
-            # network lifetime: half of the fleet depleted (HND) and first vehicle depleted (FND)
-            "network_lifetime": M.network_lifetime(h.curve("alive_vehicles"), cfg.sim.num_vehicles),
+            # network lifetime of the federation: a vehicle is lost once its battery falls
+            # below the participation threshold. HND = half of the fleet lost, FND = first
+            # vehicle lost (counted against the vehicles operational at the start).
+            "network_lifetime": M.network_lifetime(op_curve, op0),
+            "first_vehicle_lost": M.network_lifetime(op_curve, op0, 1.0),
+            "final_operational": int(op_curve[-1]) if op_curve else 0,
             "first_vehicle_death": M.network_lifetime(h.curve("alive_vehicles"), cfg.sim.num_vehicles, 1.0),
             "final_alive": int(last.alive_vehicles),
             "mean_latency_s": float(np.mean(h.curve("latency_s"))) if h.rounds else 0.0,
             "mean_pdr": float(np.mean(h.curve("pdr"))) if h.rounds else 0.0,
+            "mean_v2i_pdr": float(np.mean([m.extra.get("v2i_pdr", m.pdr) for m in h.rounds]))
+            if h.rounds
+            else 0.0,
             "mean_throughput_bps": float(np.mean(h.curve("throughput_bps"))) if h.rounds else 0.0,
             "mean_received_per_round": float(np.mean(h.curve("num_received"))) if h.rounds else 0.0,
             # targeted attacks (label flipping): fraction of test samples pushed to the

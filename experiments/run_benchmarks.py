@@ -86,12 +86,13 @@ DEFENCES = {
 #: Metrics aggregated across seeds: (summary key, table header, format, scale).
 SEED_METRICS: list[tuple[str, str, str, float]] = [
     ("final_accuracy_last5", "Acc (last 5)", "{:.4f}", 1.0),
-    ("final_f1", "F1", "{:.4f}", 1.0),
+    ("final_f1_last5", "F1 (last 5)", "{:.4f}", 1.0),
     ("convergence_round", "Conv. rnd", "{:.1f}", 1.0),
     ("total_comm_mb", "Comm (MB)", "{:.2f}", 1.0),
     ("total_upload_bytes", "Upload (MB)", "{:.2f}", 1e-6),
     ("total_energy_j", "Energy (J)", "{:.0f}", 1.0),
     ("network_lifetime", "Lifetime (rnd)", "{:.1f}", 1.0),
+    ("final_operational", "Operational (end)", "{:.1f}", 1.0),
     ("mean_latency_s", "Latency (s)", "{:.3f}", 1.0),
     ("mean_pdr", "PDR", "{:.3f}", 1.0),
     ("mean_v2i_pdr", "V2I PDR", "{:.3f}", 1.0),

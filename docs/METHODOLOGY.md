@@ -104,7 +104,8 @@ Accounting uses the Rényi DP of the Gaussian mechanism with sampling rate `q = 
 | Upload / download cost | application payload bytes offered to the vehicle–RSU link, including SCAFFOLD control variates and secure-aggregation sketches |
 | Communication overhead | (upload + download) ÷ (dense 32-bit model size × rounds) |
 | Energy consumption | total battery energy drawn by all vehicles: training, radio and baseline |
-| Network lifetime | first round in which fewer than 50 % of vehicles are alive (HND); also the first round with a depleted vehicle (FND) |
+| Network lifetime | a vehicle is *operational* while it is alive and its battery is ≥ `min_battery` (below that it can no longer train). Lifetime = first round with fewer than 50 % of the initially operational vehicles left (HND); also reported: first vehicle lost (FND), operational vehicles at the end, and physical battery depletion |
+| Detection metrics | undefined (empty) in runs without attackers |
 | Latency | per-round completion time: max over accepted vehicles of download + local training + upload time |
 | Packet delivery ratio | delivered / sent packets; reported for V2I model traffic (`v2i_pdr`) and V2I + V2V relaying combined (`pdr`) |
 | Throughput | delivered V2I bits per second of simulated round time |
