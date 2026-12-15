@@ -675,7 +675,9 @@ class Experiment:
                 up, down, self.dim, len(h.rounds)
             ),
             "total_energy_j": float(sum(h.curve("energy_j"))),
+            # network lifetime: half of the fleet depleted (HND) and first vehicle depleted (FND)
             "network_lifetime": M.network_lifetime(h.curve("alive_vehicles"), cfg.sim.num_vehicles),
+            "first_vehicle_death": M.network_lifetime(h.curve("alive_vehicles"), cfg.sim.num_vehicles, 1.0),
             "final_alive": int(last.alive_vehicles),
             "mean_latency_s": float(np.mean(h.curve("latency_s"))) if h.rounds else 0.0,
             "mean_pdr": float(np.mean(h.curve("pdr"))) if h.rounds else 0.0,
