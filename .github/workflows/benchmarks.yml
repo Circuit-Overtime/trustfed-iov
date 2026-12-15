@@ -12,6 +12,14 @@ on:
         description: "Use the quick (reduced) setting"
         type: boolean
         default: true
+      seeds:
+        description: "Space-separated seeds for mean ± std tables (empty = config seed only)"
+        default: ""
+        required: false
+      jobs:
+        description: "Parallel runs"
+        default: "2"
+        required: false
 
 jobs:
   benchmark:
@@ -26,10 +34,24 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[xgboost]"
       - name: Run benchmarks
+        # inputs are passed through env vars (never interpolated into the script)
+        # to avoid shell/expression injection
+        env:
+          SUITE: ${{ inputs.suite }}
+          QUICK: ${{ inputs.quick }}
+          SEEDS: ${{ inputs.seeds }}
+          JOBS: ${{ inputs.jobs }}
         run: |
-          ARGS="--suite ${{ inputs.suite }}"
-          if [ "${{ inputs.quick }}" = "true" ]; then ARGS="$ARGS --quick"; fi
-          python experiments/run_benchmarks.py $ARGS --out results/benchmarks
+          set -euo pipefail
+          args=(--out results/benchmarks --jobs "${JOBS:-1}")
+          read -r -a suites <<< "$SUITE"
+          args+=(--suite "${suites[@]}")
+          if [ "$QUICK" = "true" ]; then args+=(--quick); fi
+          if [ -n "${SEEDS// /}" ]; then
+            read -r -a seeds <<< "$SEEDS"
+            args+=(--seeds "${seeds[@]}")
+          fi
+          python experiments/run_benchmarks.py "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: benchmark-results

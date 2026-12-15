@@ -19,9 +19,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install ruff
+      # keep in sync with the ruff used locally (pyproject [dev] extra)
+      - run: pip install "ruff~=0.17.7"
       - run: ruff check .
-      - run: ruff format --check . || echo "::warning::ruff format would reformat some files"
+      - run: ruff format --check .
 
   test:
     name: Tests (py${{ matrix.python-version }})
@@ -61,7 +62,7 @@ jobs:
           cache: pip
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e .
-      - name: Run 3-round TrustFed experiment
+      - name: Run clean 3-round TrustFed experiment
         run: trustfed run --config configs/smoke.yaml --out results/smoke
       - name: Run smoke experiment under attack
         run: trustfed run --config configs/smoke.yaml --set security.attack=sign_flip --set security.malicious_frac=0.25 --out results/smoke_attack

@@ -8,8 +8,9 @@ dist/
 .ruff_cache/
 .coverage
 coverage.xml
-results/
-!results/.gitkeep
+# experiment outputs: everything except the curated results used in the paper
+results/*
+!results/paper/
 *.log
 .DS_Store
 .vscode/
