@@ -1,0 +1,6 @@
+# gaussian attack (30% malicious vehicles) against plain FedAvg.
+base: baseline_fedavg.yaml
+name: attack_gaussian_fedavg
+security:
+  attack: gaussian
+  malicious_frac: 0.3

@@ -1,0 +1,5 @@
+# Flat (non-hierarchical) FL: all vehicles aggregate directly at the cloud.
+base: default.yaml
+name: flat_fl
+fl:
+  hierarchical: false

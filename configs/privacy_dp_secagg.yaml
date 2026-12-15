@@ -1,0 +1,8 @@
+# TrustFed-IoV with distributed DP and secure aggregation (sketch-based trust).
+base: default.yaml
+name: privacy_dp_secagg
+privacy:
+  dp: true
+  dp_clip: 0.5
+  dp_noise: 0.1
+  secure_agg: true

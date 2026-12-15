@@ -1,0 +1,48 @@
+# Benchmark suites used by experiments/run_benchmarks.py.
+# Every variant = base config + dotted overrides.
+algorithms:
+  base: default.yaml
+  variants:
+    fedavg: {fl.algorithm: fedavg}
+    fedprox: {fl.algorithm: fedprox}
+    fednova: {fl.algorithm: fednova}
+    feddyn: {fl.algorithm: feddyn}
+    scaffold: {fl.algorithm: scaffold}
+compression:
+  base: default.yaml
+  variants:
+    none: {compression.method: none}
+    topk: {compression.method: topk}
+    quant: {compression.method: quant}
+    topk_quant: {compression.method: topk_quant}
+    topk_quant_adaptive: {compression.method: topk_quant, compression.adaptive_freq: true}
+privacy:
+  base: default.yaml
+  variants:
+    no_privacy: {}
+    secure_agg: {privacy.secure_agg: true}
+    dp_sigma0.05: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.05}
+    dp_sigma0.1: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.1}
+    dp_sigma0.3: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.3}
+    dp_sigma0.1_secure_agg: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.1, privacy.secure_agg: true}
+models:
+  base: default.yaml
+  variants:
+    mlp: {fl.model: mlp}
+    cnn: {fl.model: cnn}
+    lstm: {fl.model: lstm}
+    transformer: {fl.model: transformer}
+selection:
+  base: default.yaml
+  variants:
+    random: {security.selection: random}
+    trust: {security.selection: trust}
+    energy: {security.selection: energy}
+    trust_energy: {security.selection: trust_energy}
+    trust_energy_no_predictor: {security.selection: trust_energy, sim.predictor: none}
+hierarchy:
+  base: default.yaml
+  variants:
+    flat: {fl.hierarchical: false}
+    hierarchical: {fl.hierarchical: true}
+    hierarchical_2_edge_rounds: {fl.hierarchical: true, fl.edge_rounds: 2}

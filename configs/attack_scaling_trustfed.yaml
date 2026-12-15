@@ -1,0 +1,6 @@
+# scaling attack (30% malicious vehicles) against TrustFed-IoV.
+base: default.yaml
+name: attack_scaling_trustfed
+security:
+  attack: scaling
+  malicious_frac: 0.3

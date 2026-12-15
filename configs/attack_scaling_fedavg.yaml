@@ -1,0 +1,6 @@
+# scaling attack (30% malicious vehicles) against plain FedAvg.
+base: baseline_fedavg.yaml
+name: attack_scaling_fedavg
+security:
+  attack: scaling
+  malicious_frac: 0.3

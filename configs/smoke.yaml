@@ -1,0 +1,19 @@
+# Tiny end-to-end run used by CI (must finish in well under 30 s on CPU).
+name: smoke
+seed: 0
+sim:
+  num_vehicles: 12
+  num_rsus: 4
+  num_edges: 2
+  area_size: 1000.0
+  predictor: gru
+data:
+  num_samples: 1500
+  root_samples: 100
+fl:
+  rounds: 3
+  model: mlp
+  clients_per_round: 0.6
+security:
+  attack: label_flip
+  malicious_frac: 0.25

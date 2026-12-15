@@ -1,0 +1,6 @@
+# sign_flip attack (30% malicious vehicles) against plain FedAvg.
+base: baseline_fedavg.yaml
+name: attack_sign_flip_fedavg
+security:
+  attack: sign_flip
+  malicious_frac: 0.3

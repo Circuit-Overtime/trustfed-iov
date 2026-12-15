@@ -1,0 +1,27 @@
+# TrustFed-IoV, full framework, no adversaries.
+name: trustfed_default
+seed: 42
+sim:
+  num_vehicles: 40
+  num_rsus: 8
+  num_edges: 2
+  predictor: gru
+data:
+  num_samples: 12000
+  partition: dirichlet
+  dirichlet_alpha: 0.5
+fl:
+  rounds: 30
+  algorithm: fedavg
+  model: mlp
+  clients_per_round: 0.5
+  hierarchical: true
+security:
+  selection: trust_energy
+  aggregation: trust_weighted
+  attack: none
+privacy:
+  dp: false
+  secure_agg: false
+compression:
+  method: none

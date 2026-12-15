@@ -1,0 +1,8 @@
+# TrustFed-IoV with top-k sparsification + 8-bit quantisation and adaptive frequency.
+base: default.yaml
+name: compression_topk_quant
+compression:
+  method: topk_quant
+  topk_ratio: 0.1
+  quant_bits: 8
+  adaptive_freq: true

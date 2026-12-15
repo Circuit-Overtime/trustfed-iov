@@ -1,0 +1,6 @@
+# sign_flip attack (30% malicious vehicles) against TrustFed-IoV.
+base: default.yaml
+name: attack_sign_flip_trustfed
+security:
+  attack: sign_flip
+  malicious_frac: 0.3

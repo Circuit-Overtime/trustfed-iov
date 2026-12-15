@@ -1,0 +1,8 @@
+# Classical (hierarchical) FedAvg: random selection, sample-weighted averaging.
+base: default.yaml
+name: baseline_fedavg
+sim:
+  predictor: none
+security:
+  selection: random
+  aggregation: fedavg
