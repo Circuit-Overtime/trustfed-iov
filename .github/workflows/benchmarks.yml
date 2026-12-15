@@ -1,0 +1,36 @@
+name: Benchmarks
+
+# Full comparison suites take a while on CPU, so they only run on demand.
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Suite to run (all, algorithms, attacks, compression, privacy, models, selection, hierarchy)"
+        default: "all"
+        required: true
+      quick:
+        description: "Use the quick (reduced) setting"
+        type: boolean
+        default: true
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[xgboost]"
+      - name: Run benchmarks
+        run: |
+          ARGS="--suite ${{ inputs.suite }}"
+          if [ "${{ inputs.quick }}" = "true" ]; then ARGS="$ARGS --quick"; fi
+          python experiments/run_benchmarks.py $ARGS --out results/benchmarks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: results/benchmarks
