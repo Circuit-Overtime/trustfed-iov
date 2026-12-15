@@ -1,0 +1,4 @@
+| Variant | Acc | Acc (last 5) | Best acc | F1 | Conv. rnd | Comm (MB) | Energy (J) | Latency (s) | PDR | ASR | Resilience | Det. recall | MIA AUC | epsilon | Time (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| xgboost_centralised | 0.9279 | - | - | 0.9281 | - | - | - | - | - | - | - | - | - | - | 1.5 |
+| xgboost_federated_bagging | 0.9008 | - | - | 0.9016 | - | - | - | - | - | - | - | - | - | - | 6.8 |

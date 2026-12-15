@@ -1,0 +1,156 @@
+{
+  "algorithms": {
+    "variants": [
+      "fedavg",
+      "fedprox",
+      "fednova",
+      "feddyn",
+      "scaffold"
+    ],
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "seconds": 10.6
+  },
+  "compression": {
+    "variants": [
+      "none",
+      "topk",
+      "quant",
+      "topk_quant",
+      "topk_quant_adaptive"
+    ],
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "seconds": 10.8
+  },
+  "privacy": {
+    "variants": [
+      "no_privacy",
+      "secure_agg",
+      "ldp_sigma0.05",
+      "ldp_sigma0.1",
+      "ldp_sigma0.3",
+      "sa_dp_sigma0.1",
+      "sa_dp_sigma0.3",
+      "sa_dp_sigma0.5",
+      "sa_dp_sigma1.0"
+    ],
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "seconds": 19.9
+  },
+  "models": {
+    "variants": [
+      "mlp",
+      "cnn",
+      "lstm",
+      "transformer"
+    ],
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "seconds": 19.2
+  },
+  "selection": {
+    "variants": [
+      "random",
+      "trust",
+      "energy",
+      "trust_energy",
+      "trust_energy_cv",
+      "trust_energy_no_predictor"
+    ],
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "seconds": 10.4
+  },
+  "hierarchy": {
+    "variants": [
+      "flat",
+      "hierarchical",
+      "hierarchical_2_edge_rounds"
+    ],
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "seconds": 8.5
+  },
+  "attacks": {
+    "variants": [
+      "clean_trustfed",
+      "clean_krum",
+      "clean_median",
+      "clean_fedavg",
+      "label_flip_fedavg",
+      "label_flip_median",
+      "label_flip_krum",
+      "label_flip_trustfed",
+      "sign_flip_fedavg",
+      "sign_flip_median",
+      "sign_flip_krum",
+      "sign_flip_trustfed",
+      "gaussian_fedavg",
+      "gaussian_median",
+      "gaussian_krum",
+      "gaussian_trustfed",
+      "scaling_fedavg",
+      "scaling_median",
+      "scaling_krum",
+      "scaling_trustfed",
+      "free_rider_fedavg",
+      "free_rider_median",
+      "free_rider_krum",
+      "free_rider_trustfed"
+    ],
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "seconds": 31.2
+  },
+  "xgboost": {
+    "variants": [
+      "xgboost_centralised",
+      "xgboost_federated_bagging"
+    ],
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "seconds": 44.3
+  }
+}

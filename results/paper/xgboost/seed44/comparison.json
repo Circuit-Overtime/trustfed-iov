@@ -1,0 +1,14 @@
+[
+  {
+    "name": "xgboost_centralised",
+    "final_accuracy": 0.9279166666666666,
+    "final_f1": 0.9281497536802958,
+    "wall_time_s": 1.5445702075958252
+  },
+  {
+    "name": "xgboost_federated_bagging",
+    "final_accuracy": 0.9008333333333334,
+    "final_f1": 0.9016046506143981,
+    "wall_time_s": 6.834399938583374
+  }
+]

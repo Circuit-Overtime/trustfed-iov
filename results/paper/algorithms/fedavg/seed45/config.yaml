@@ -1,0 +1,85 @@
+name: fedavg
+seed: 45
+device: cpu
+output_dir: results
+sim:
+  num_vehicles: 40
+  num_rsus: 8
+  num_edges: 2
+  area_size: 2000.0
+  block_size: 250.0
+  speed_min: 8.0
+  speed_max: 22.0
+  rsu_range: 350.0
+  dt: 1.0
+  round_duration: 10.0
+  bandwidth_hz: 10000000.0
+  tx_power_dbm: 23.0
+  noise_dbm: -95.0
+  path_loss_exp: 2.7
+  packet_size_bytes: 1500
+  max_rate_bps: 27000000.0
+  battery_capacity_j: 3000.0
+  battery_init_min: 0.05
+  battery_init_max: 1.0
+  cpu_freq_min_ghz: 1.0
+  cpu_freq_max_ghz: 3.0
+  min_battery: 0.15
+  predictor: gru
+  predictor_history: 5
+data:
+  num_samples: 12000
+  seq_len: 12
+  num_classes: 4
+  test_frac: 0.2
+  partition: dirichlet
+  dirichlet_alpha: 0.5
+  noise_level: 0.6
+  root_samples: 200
+fl:
+  rounds: 30
+  algorithm: fedavg
+  model: mlp
+  clients_per_round: 0.5
+  local_epochs: 1
+  batch_size: 32
+  lr: 0.05
+  momentum: 0.0
+  prox_mu: 0.01
+  dyn_alpha: 0.01
+  edge_rounds: 1
+  hierarchical: true
+  target_accuracy: 0.8
+security:
+  selection: trust_energy
+  aggregation: trust_weighted
+  alpha: 0.5
+  beta: 0.2
+  gamma: 0.3
+  trust_threshold: 0.35
+  trust_ema: 0.6
+  trust_weights:
+    forwarding: 0.15
+    model_quality: 0.4
+    reliability: 0.15
+    mobility: 0.15
+    participation: 0.15
+  trim_ratio: 0.2
+  attack: none
+  malicious_frac: 0.0
+  attack_scale: 5.0
+  selfish_forwarding: 0.3
+privacy:
+  dp: false
+  dp_clip: 1.0
+  dp_noise: 0.3
+  dp_delta: 1.0e-05
+  secure_agg: false
+  shamir_threshold: 0.6
+compression:
+  method: none
+  topk_ratio: 0.1
+  quant_bits: 8
+  error_feedback: true
+  adaptive_freq: false
+  adaptive_threshold: 0.5

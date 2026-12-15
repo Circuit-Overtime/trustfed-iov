@@ -1,0 +1,37 @@
+{
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "rows": [
+    {
+      "name": "xgboost_centralised",
+      "seeds": 5,
+      "final_accuracy_mean": 0.9314166666666667,
+      "final_accuracy_std": 0.006071049241184683,
+      "final_accuracy_n": 5,
+      "final_f1_mean": 0.9316770416521845,
+      "final_f1_std": 0.0060116061712737435,
+      "final_f1_n": 5,
+      "wall_time_s_mean": 1.9703158378601073,
+      "wall_time_s_std": 0.9278315975850624,
+      "wall_time_s_n": 5
+    },
+    {
+      "name": "xgboost_federated_bagging",
+      "seeds": 5,
+      "final_accuracy_mean": 0.9004999999999999,
+      "final_accuracy_std": 0.0055386896765691,
+      "final_accuracy_n": 5,
+      "final_f1_mean": 0.9010616499782685,
+      "final_f1_std": 0.005352324976691655,
+      "final_f1_n": 5,
+      "wall_time_s_mean": 6.838583755493164,
+      "wall_time_s_std": 0.3337701901699852,
+      "wall_time_s_n": 5
+    }
+  ]
+}
