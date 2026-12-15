@@ -87,7 +87,10 @@ def test_channel_monotone_and_range():
     snr = ch.snr_db(d, shadowing=False)
     assert np.all(np.diff(snr) < 0)
     rate = ch.data_rate(d)
-    assert rate[0] > rate[1] > rate[2] > 0 and rate[3] == 0
+    assert rate[0] >= rate[1] > rate[2] > 0 and rate[3] == 0
+    assert rate.max() <= cfg.max_rate_bps  # Shannon rate capped at the top V2X PHY rate
+    uncapped = ChannelModel(SimConfig(max_rate_bps=0.0), rng()).data_rate(d)
+    assert uncapped[0] > cfg.max_rate_bps and uncapped[2] == pytest.approx(rate[2])
     p = ch.packet_success_prob(d)
     assert np.all((p >= 0) & (p <= 1)) and p[0] > p[2] and p[3] == 0
     assert isinstance(ch.data_rate(50.0), float)
@@ -105,6 +108,8 @@ def test_energy_model():
     assert ((b >= cfg.battery_init_min) & (b <= cfg.battery_init_max)).all()
     j = e.train_energy(0, 200, 1, 20_000)
     assert 0 < j < cfg.battery_capacity_j / 20  # tens of rounds per battery
+    # training is a meaningful share compared with the idle draw of one round
+    assert j > 0.2 * e.idle_power[0] * cfg.round_duration
     assert e.train_energy(0, 400, 1, 20_000) == pytest.approx(2 * j)
     assert e.tx_energy(0, 100_000, 10e6) > 0 and e.tx_energy(0, 100_000, 0.0) == 0
     before = e.battery(0)
@@ -147,10 +152,18 @@ def test_transmit_success_and_stats():
     assert 0 < res.latency_s < 1 and res.energy_j > 0
     st = net.stats()
     assert st["bytes_up"] == 60_000 and st["avg_latency_s"] > 0 and st["throughput_bps"] > 0
+    # goodput over the round's simulated duration (no advance -> round_duration)
+    assert st["throughput_bps"] == pytest.approx(60_000 * 8 / cfg.round_duration)
+    assert 0 < st["phy_rate_bps"] <= cfg.max_rate_bps
+    assert st["bytes_on_air"] == res.packets_sent * cfg.packet_size_bytes
+    assert st["v2i_pdr"] == 1.0
     assert set(st) >= {
         "pdr",
+        "v2i_pdr",
         "avg_latency_s",
         "throughput_bps",
+        "phy_rate_bps",
+        "bytes_on_air",
         "bytes_up",
         "bytes_down",
         "energy_j",
@@ -177,6 +190,37 @@ def test_transmit_fails_out_of_coverage():
     m.speed[1] = cfg.speed_max
     res = net.transmit(1, 10_000, delay_s=cfg.rsu_range / cfg.speed_max + 1.0)
     assert not res.success
+
+
+def test_failed_transfer_counts_packets_delivered_before_failure():
+    cfg = SimConfig()
+    net = NetworkSimulator(cfg, rng(0))
+    m = net.mobility
+    # start just inside coverage, driving straight away from the RSU: a 4 MB
+    # transfer (>= 1.2 s at 27 Mbit/s) leaves coverage part-way through
+    vel = m.velocities()[0]
+    assert np.linalg.norm(vel) > 0
+    m.pos[0] = m.rsu_pos[0] + vel / np.linalg.norm(vel) * (cfg.rsu_range - 5.0)
+    nbytes = 4_000_000
+    res = net.transmit(0, nbytes, delay_s=0.0)
+    st = net.stats()
+    n_pkts = -(-nbytes // cfg.packet_size_bytes)
+    assert not res.success
+    assert 0 <= res.packets_delivered < n_pkts
+    assert res.packets_sent >= res.packets_delivered
+    assert st["v2i_pdr"] == pytest.approx(res.packets_delivered / n_pkts)
+    assert st["bytes_on_air"] == res.packets_sent * cfg.packet_size_bytes
+    assert st["throughput_bps"] == 0.0  # nothing completed -> no goodput
+    assert res.packets_delivered > 0  # packets delivered while still in coverage count
+
+
+def test_train_time_and_energy_are_consistent():
+    cfg = SimConfig()
+    e = EnergyModel(cfg, 4, rng())
+    t = e.train_time(0, 240, 1, 20_932)
+    assert 1.0 < t < 15.0  # seconds, comparable to the 10 s round
+    e.train_energy(0, 240, 1, 20_932)
+    assert e.pending_compute_s[0] == pytest.approx(t)
 
 
 def test_transmit_fails_when_battery_dead():
@@ -247,3 +291,26 @@ def test_dwell_and_stability():
     np.testing.assert_allclose(s, [0, 0.5, 1, 1])
     with pytest.raises(ValueError):
         MobilityPredictor("rnn")
+
+
+def test_predictor_cv_kind_and_legacy_alias(trajectories):
+    train, test = trajectories
+    cv, legacy = MobilityPredictor("cv", history=5), MobilityPredictor("none", history=5)
+    assert cv.kind == legacy.kind == "cv"
+    cv.fit(train)
+    legacy.fit(train)
+    np.testing.assert_array_equal(cv.predict(test[:, :5], 5), legacy.predict(test[:, :5], 5))
+    assert cv.model is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("gru", "gru"), ("cv", "cv"), ("off", "off"), ("none", "off"), (False, "off"), ("LSTM", "lstm")],
+)
+def test_sim_config_predictor_values(value, expected):
+    assert SimConfig(predictor=value).predictor == expected
+
+
+def test_sim_config_rejects_unknown_predictor():
+    with pytest.raises(ValueError):
+        SimConfig(predictor="kalman")

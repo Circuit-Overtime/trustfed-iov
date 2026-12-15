@@ -10,12 +10,21 @@ battery_init_max]``. Energy is spent on
   ``kappa`` the effective switched capacitance. ``C`` is proportional to the
   number of samples, epochs and model parameters;
 * **radio transmission** – ``E = (P_tx / eta_PA + P_circuit) * airtime``;
-* **baseline consumption** – sensing, beaconing and relaying keep the OBU
-  busy at a per-vehicle idle power while the simulation advances.
+* **baseline consumption** – sensing and beaconing keep the OBU busy at a
+  per-vehicle idle power (``IDLE_POWER_MIN_W``–``IDLE_POWER_MAX_W``) while
+  the simulation advances; V2V relaying is charged per packet by the network
+  simulator.
 
-The constants are scaled so that a fully charged vehicle can join tens of FL
-rounds, while vehicles starting with a low battery die within a 30–50 round
-experiment (``round_duration = 10 s``).
+Calibration (default config: 40 vehicles, 30 rounds of 10 s, 60 s mobility
+warm-up, 20.9k-parameter MLP, ~240 samples per vehicle): one local epoch costs
+roughly 3–100 J (median ~25 J, depending on ``f^2`` and the local data size)
+and takes ~2–10 s, while idling costs 5–10 J per round. Training therefore
+accounts for roughly 40–50 % of the fleet's energy, and a participant spends
+several times more energy per round than an idle vehicle. With a 3 kJ battery
+initialised uniformly in ``[5 %, 100 %]``, a vehicle drains about 10–25 % of
+its capacity over the run, so the low-battery part of the fleet (about a
+third) falls below ``min_battery`` and a few nearly-empty vehicles die before
+round 30, which is what makes energy-aware selection matter.
 """
 
 from __future__ import annotations
@@ -31,8 +40,8 @@ CYCLES_PER_PARAM = 2000.0
 PA_EFFICIENCY = 0.35  # power-amplifier drain efficiency
 CIRCUIT_POWER_W = 0.5  # RF chain power while transmitting
 RX_ENERGY_FACTOR = 0.5  # receiving costs this fraction of transmitting
-IDLE_POWER_MIN_W = 2.0  # baseline OBU power range (per vehicle)
-IDLE_POWER_MAX_W = 3.5
+IDLE_POWER_MIN_W = 0.5  # baseline OBU power range (per vehicle): sensing + 10 Hz beaconing
+IDLE_POWER_MAX_W = 1.0
 
 
 def dbm_to_watt(dbm: float) -> float:

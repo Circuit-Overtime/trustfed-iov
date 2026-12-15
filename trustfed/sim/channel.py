@@ -11,7 +11,9 @@ shadowing** (Rappaport, *Wireless Communications*, 2nd ed., Sec. 4.9):
 with the free-space reference loss :math:`PL(d_0) = 20\\log_{10}(4\\pi d_0 f_c / c)`
 at the 5.9 GHz DSRC / C-V2X carrier. The received SNR is
 :math:`P_{tx} - PL(d) - N_0` (all in dB/dBm) and the achievable data rate is
-the **Shannon capacity** :math:`R = B \\log_2(1 + \\mathrm{SNR})`.
+the **Shannon capacity** :math:`R = B \\log_2(1 + \\mathrm{SNR})`, capped at
+``max_rate_bps`` (default 27 Mbit/s, the top 802.11p / C-V2X PHY rate in a
+10 MHz channel) since real radios use a finite set of modulation/coding schemes.
 
 Packet errors are modelled with a logistic (sigmoid) curve of SNR, a common
 smooth approximation of the PER-vs-SNR waterfall of a fixed modulation and
@@ -64,10 +66,12 @@ class ChannelModel:
         return np.asarray(self.snr_db(dist, shadowing=False) if snr is None else snr, dtype=float)
 
     def data_rate(self, dist, snr=None) -> float | np.ndarray:
-        """Shannon capacity ``B log2(1 + SNR)`` in bit/s; 0 beyond ``rsu_range``."""
+        """Shannon capacity ``B log2(1 + SNR)`` in bit/s, capped at ``max_rate_bps``; 0 beyond ``rsu_range``."""
         d = np.asarray(dist, dtype=float)
         s = self._snr(d, snr)
         rate = self.cfg.bandwidth_hz * np.log2(1.0 + 10.0 ** (s / 10.0))
+        if self.cfg.max_rate_bps and self.cfg.max_rate_bps > 0:
+            rate = np.minimum(rate, self.cfg.max_rate_bps)
         rate = np.where(d <= self.cfg.rsu_range, rate, 0.0)
         return float(rate) if rate.ndim == 0 else rate
 

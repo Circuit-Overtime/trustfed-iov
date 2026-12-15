@@ -100,6 +100,7 @@ class NetworkSimulator:
         """Move the simulation forward by ``seconds`` (rounded to whole ``dt`` steps)."""
         n = max(1, int(round(seconds / self.cfg.dt)))
         for _ in range(n):
+            self._r["sim_time"] += self.cfg.dt
             self.mobility.step(1)
             self.energy.idle(self.cfg.dt)
             self._relay_step()
@@ -180,11 +181,13 @@ class NetworkSimulator:
             self._r["pkts_offered"] += n_pkts
             self._r["pkts_delivered"] += delivered
             self._r["attempts"] += sent
+            self._r["bytes_on_air"] += sent * cfg.packet_size_bytes
             return TxResult(False, latency, energy, sent, delivered, nbytes)
 
         if not self.energy.alive()[vid]:
             return fail()
-        pos0 = self.mobility.pos[vid] + self.mobility.velocities()[vid] * delay_s
+        vel = self.mobility.velocities()[vid]
+        pos0 = self.mobility.pos[vid] + vel * delay_s
         rsu, dist = self._link(pos0)
         if rsu < 0:
             return fail()
@@ -195,33 +198,41 @@ class NetworkSimulator:
         if rate <= 0 or p <= 0:
             return fail()
         tries = self.rng.geometric(p, size=n_pkts) if p < 1 else np.ones(n_pkts, dtype=np.int64)
-        delivered_mask = tries <= MAX_TX_ATTEMPTS
         attempts = np.minimum(tries, MAX_TX_ATTEMPTS)
         pkt_air = cfg.packet_size_bytes * 8.0 / rate
-        # stop at the first packet that exhausts its retries
-        first_bad = int(np.argmin(delivered_mask)) if not delivered_mask.all() else n_pkts
-        used = attempts[: first_bad + 1] if first_bad < n_pkts else attempts
-        sent = int(used.sum())
-        delivered = int(min(first_bad, n_pkts))
+        cum = np.cumsum(attempts)  # attempts used up to and including packet i
+        # Packet i is delivered iff it succeeds within its retry budget, its last
+        # attempt ends while the vehicle is still inside the RSU's coverage and the
+        # battery can still pay for that attempt. Stop-and-wait ARQ: the transfer
+        # stops at the first packet that is not delivered.
+        t_done = cum * (pkt_air + MAC_OVERHEAD_S)
+        pos_done = pos0[None, :] + vel[None, :] * t_done[:, None]
+        covered = np.linalg.norm(pos_done - self.mobility.rsu_pos[rsu], axis=1) <= cfg.rsu_range
+        e_attempt = self.energy.tx_energy(vid, cfg.packet_size_bytes, rate)
+        if direction == "down":
+            e_attempt *= RX_ENERGY_FACTOR
+        budget = float(self.energy.energy[vid])
+        affordable = int(budget // e_attempt) if e_attempt > 0 else np.iinfo(np.int64).max
+        good = (tries <= MAX_TX_ATTEMPTS) & covered & (cum <= affordable)
+        first_bad = int(np.argmin(good)) if not good.all() else n_pkts
+        delivered = first_bad
+        # attempts spent: everything up to and including the failing packet (its
+        # retries go on air even if the vehicle has just left coverage), but never
+        # more than the battery can pay for
+        sent = int(min(cum[min(first_bad, n_pkts - 1)], affordable))
         airtime = sent * pkt_air
         latency = airtime + sent * MAC_OVERHEAD_S + BACKHAUL_DELAY_S
-
-        e = self.energy.tx_energy(vid, sent * cfg.packet_size_bytes, rate)
-        if direction == "down":
-            e *= RX_ENERGY_FACTOR
-        battery_ok = e <= self.energy.energy[vid]
+        e = min(sent * e_attempt, budget)
         self.energy.consume(vid, e)
         self._r["airtime"] += airtime
-
-        pos1 = pos0 + self.mobility.velocities()[vid] * latency
-        still_covered = np.linalg.norm(pos1 - self.mobility.rsu_pos[rsu]) <= cfg.rsu_range
-        if first_bad < n_pkts or not still_covered or not battery_ok:
+        if first_bad < n_pkts:
             return fail(latency, e, sent, delivered)
 
         self._record(vid, True)
         self._r["pkts_offered"] += n_pkts
         self._r["pkts_delivered"] += n_pkts
         self._r["attempts"] += sent
+        self._r["bytes_on_air"] += sent * cfg.packet_size_bytes
         self._r["latency_sum"] += latency
         self._r["bytes_" + direction] += nbytes
         self._r["bits_ok"] += nbytes * 8.0
@@ -243,29 +254,44 @@ class NetworkSimulator:
             "bytes_down": 0,
             "relay_asked": 0,
             "relay_done": 0,
+            "bytes_on_air": 0,
+            "sim_time": 0.0,
         }
         self._energy_mark = self.energy.total_consumed()
 
     def stats(self) -> dict:
         """Per-round network metrics since the last :meth:`reset_round_stats`.
 
-        ``pdr`` counts V2I model packets and V2V relayed packets together;
-        ``v2i_pdr`` / ``v2v_pdr`` split them. ``throughput_bps`` is goodput over
-        the radio airtime of all transfers; ``avg_latency_s`` averages successful
-        transfers only. ``energy_j`` is all battery energy drawn this round
-        (idle, relaying, radio and any training charged via ``energy.consume``).
+        * ``pdr`` counts V2I model packets and V2V relayed packets together;
+          ``v2i_pdr`` / ``v2v_pdr`` split them. Failed V2I transfers count the
+          packets actually delivered before the failure.
+        * ``throughput_bps`` is the V2I **goodput**: bits of successfully
+          completed model transfers (up + down) divided by the simulated time
+          elapsed since the reset (``sim_time_s``, i.e. the round duration;
+          falls back to ``round_duration`` if the clock was not advanced).
+        * ``phy_rate_bps`` is the airtime-weighted mean PHY rate of all V2I
+          transmissions (bits on air / airtime, capped by ``max_rate_bps``).
+        * ``bytes_on_air`` counts every V2I transmission attempt, including
+          retransmissions and attempts of failed transfers.
+        * ``avg_latency_s`` averages successful transfers only.
+        * ``energy_j`` is all battery energy drawn this round (idle, relaying,
+          radio and any training charged via ``energy.consume``).
         """
         r = self._r
         ok = r["transfers"] - r["failures"]
         offered = r["pkts_offered"] + r["relay_asked"]
+        duration = r["sim_time"] if r["sim_time"] > 0 else float(self.cfg.round_duration)
         return {
             "pdr": (r["pkts_delivered"] + r["relay_done"]) / offered if offered else 1.0,
             "v2i_pdr": r["pkts_delivered"] / r["pkts_offered"] if r["pkts_offered"] else 1.0,
             "v2v_pdr": r["relay_done"] / r["relay_asked"] if r["relay_asked"] else 1.0,
             "avg_latency_s": r["latency_sum"] / ok if ok else 0.0,
-            "throughput_bps": r["bits_ok"] / r["airtime"] if r["airtime"] > 0 else 0.0,
+            "throughput_bps": r["bits_ok"] / duration if duration > 0 else 0.0,
+            "phy_rate_bps": r["bytes_on_air"] * 8.0 / r["airtime"] if r["airtime"] > 0 else 0.0,
             "bytes_up": int(r["bytes_up"]),
             "bytes_down": int(r["bytes_down"]),
+            "bytes_on_air": int(r["bytes_on_air"]),
+            "sim_time_s": float(r["sim_time"]),
             "energy_j": self.energy.total_consumed() - self._energy_mark,
             "alive": int(self.energy.alive().sum()),
             "transfers": int(r["transfers"]),
