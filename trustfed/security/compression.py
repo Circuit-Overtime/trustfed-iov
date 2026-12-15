@@ -50,6 +50,7 @@ class Compressor:
             raise ValueError("quant_bits must be in [2, 16]")
         self.cfg = cfg
         self.residual: dict[int, torch.Tensor] = {}
+        self._sent_input: dict[int, torch.Tensor] = {}
         self._gen = torch.Generator().manual_seed(int(seed))
 
     # ----------------------------------------------------------- primitives
@@ -105,8 +106,20 @@ class Compressor:
             payload["values"] = vals.clone()
             bits += vals.numel() * _FLOAT_BITS
         if use_ef:
+            self._sent_input[vid] = v
             self.residual[vid] = v - self.decompress(payload)
         return payload, math.ceil(bits / 8)
+
+    def undelivered(self, vid: int) -> None:
+        """Roll back error feedback after a skipped or failed upload of ``vid``.
+
+        :meth:`compress` assumes its payload reaches the server. If it does not,
+        the whole error-compensated vector (not just the compression error) is
+        kept as residual, so no update mass is lost.
+        """
+        v = self._sent_input.pop(vid, None)
+        if v is not None:
+            self.residual[vid] = v
 
     def decompress(self, payload: dict) -> torch.Tensor:
         """Reconstruct the dense ``float32`` update from a payload."""
@@ -128,8 +141,10 @@ class Compressor:
         """Drop the error-feedback residual of ``vid`` (or of everyone)."""
         if vid is None:
             self.residual.clear()
+            self._sent_input.clear()
         else:
             self.residual.pop(vid, None)
+            self._sent_input.pop(vid, None)
 
 
 class AdaptiveFrequency:

@@ -59,7 +59,12 @@ def coordinate_median(deltas: torch.Tensor) -> torch.Tensor:
     """Coordinate-wise median (mean of the two middle values for even ``n``)."""
     if deltas.shape[0] == 1:
         return deltas[0].clone()
-    return torch.quantile(deltas.to(torch.float64), 0.5, dim=0).to(deltas.dtype)
+    n = deltas.shape[0]
+    # sort-based median: torch.quantile is limited to 16M input elements
+    s, _ = torch.sort(deltas.to(torch.float64), dim=0)
+    mid = n // 2
+    med = s[mid] if n % 2 else 0.5 * (s[mid - 1] + s[mid])
+    return med.to(deltas.dtype)
 
 
 def trimmed_mean(deltas: torch.Tensor, ratio: float) -> torch.Tensor:
