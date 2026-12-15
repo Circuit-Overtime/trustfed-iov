@@ -1,5 +1,10 @@
 # TrustFed-IoV — module interfaces
 
+> This is the original design contract the subsystems were built against. The
+> implemented API has grown since (extra optional arguments, `cv`/`off` mobility
+> predictors, secure-aggregation details); the module docstrings and
+> [`METHODOLOGY.md`](METHODOLOGY.md) describe the current behaviour.
+
 This is the contract between subsystems. Shared types live in
 `trustfed/types.py`, configuration in `trustfed/config.py`, helpers in
 `trustfed/utils.py`. **Do not change those three files**; if you need something

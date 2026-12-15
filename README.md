@@ -59,16 +59,16 @@ vehicle layer → trust evaluation → energy estimation → client selection �
 7. **Edge aggregation.** Each edge server scores updates and updates trust, then runs secure aggregation per RSU group, followed by trust-weighted or robust aggregation.
 8. **Cloud aggregation.** The cloud combines the edge models with the algorithm-specific rule and evaluates the result.
 
-With secure aggregation enabled, the edge server cannot see individual updates. Model quality is therefore scored on a public random projection (JL sketch) of each update, and the weights computed from it are applied inside the masked sum. See [`trustfed/core/hierarchy.py`](trustfed/core/hierarchy.py) for the protocol.
+With secure aggregation enabled, the edge server cannot see individual updates. Model quality is therefore scored on a public random projection (JL sketch) of each update, and the weights computed from it are applied inside the masked sum. The full protocol, the threat model, the DP guarantee and the exact definition of every metric are in [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md).
 
 ## Features
 
 - **FL algorithms:** FedAvg, FedProx, FedNova, FedDyn, SCAFFOLD
 - **Local models:** MLP, 1D-CNN, LSTM, Transformer (PyTorch), plus an XGBoost baseline (centralised and federated bagging)
-- **Mobility predictors:** GRU, LSTM, Transformer, or constant-velocity extrapolation
+- **Mobility predictors:** GRU, LSTM, Transformer, constant velocity (`cv`), or no mobility awareness (`off`)
 - **Attacks:** label flipping, Gaussian noise, sign flipping, scaling (model replacement), free riding, selfish packet dropping
 - **Defences / aggregation rules:** TrustFed trust-weighted aggregation, coordinate median, trimmed mean, (Multi-)Krum, FedAvg
-- **Privacy:** DP-FedAvg (clipping + Gaussian noise, distributed across clients) with a Rényi-DP accountant, Bonawitz-style secure aggregation, Shamir secret sharing
+- **Privacy:** differential privacy with per-vehicle clipping and Gaussian noise: local DP, or distributed DP under secure aggregation. A Rényi-DP accountant reports ε. Bonawitz-style secure aggregation with Shamir secret sharing, where every released group sum has at least 3 vehicles
 - **Compression:** top-k, b-bit stochastic quantisation, both combined, error feedback, adaptive communication frequency
 - **Metrics:**
   - *Learning:* accuracy, precision, recall, F1, convergence rounds
@@ -150,78 +150,125 @@ A config file can inherit from another with `base: other.yaml`.
 
 ## Results
 
-All numbers come from `python experiments/run_benchmarks.py` with the default settings: 40 vehicles, 8 RSUs, 2 edge servers, 30 global rounds, a Dirichlet(0.5) non-IID split and the MLP model. All runs use seed 42. Accuracy is the mean test accuracy over the last 5 rounds, which smooths out round-to-round noise. The full tables are in [`docs/RESULTS.md`](docs/RESULTS.md).
+All numbers are the **mean ± standard deviation over 5 seeds** (42–46). They come from:
 
-### Robustness to attacks
+```bash
+python experiments/run_benchmarks.py --suite all --seeds 42 43 44 45 46 --jobs 6 --out results/paper
+python experiments/plot_trust.py --results results/paper/attacks
+```
 
-Each attack is run with 30 % of the vehicles malicious. The baselines use random client selection and the named aggregation rule. TrustFed-IoV uses trust- and energy-aware selection with trust-weighted aggregation.
+Default scenario:
+- 40 vehicles, 8 RSUs, 2 edge servers, 30 global rounds of 10 s
+- Dirichlet(0.5) non-IID data, MLP model
+- trust- and energy-aware selection with a GRU mobility predictor
 
-| Attack (30 % malicious) | FedAvg | Median | Krum | **TrustFed-IoV** |
+"Acc (last 5)" is the mean test accuracy over the last 5 rounds; single rounds fluctuate. Every table, per-round metric file, per-seed summary and figure is committed under [`results/paper/`](results/paper/), with the exact software versions and git commit in [`results/paper/environment.json`](results/paper/environment.json). [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md) gives the exact definition of every metric.
+
+### Robustness to poisoning attacks
+
+The baselines use random selection, no mobility awareness and the named aggregation rule. TrustFed-IoV uses trust-, energy- and mobility-aware selection with trust-weighted aggregation. 30 % of the vehicles are malicious.
+
+| Attack | FedAvg | Median | Krum | **TrustFed-IoV** |
 |---|---|---|---|---|
-| none (clean) | 0.767 | 0.722 | 0.749 | **0.771** |
-| label flip | 0.611 | 0.557 | 0.588 | **0.736** |
-| sign flip | 0.332 | 0.493 | 0.250 | **0.763** |
-| Gaussian noise | 0.748 | 0.738 | **0.791** | 0.755 |
-| scaling | **0.836** | 0.740 | 0.794 | 0.734 |
-| free rider | 0.707 | 0.635 | 0.726 | **0.773** |
+| none (clean) | 0.775 ± 0.040 | 0.755 ± 0.044 | **0.776 ± 0.040** | 0.771 ± 0.026 |
+| label flip | 0.637 ± 0.140 | 0.639 ± 0.112 | 0.683 ± 0.082 | **0.776 ± 0.018** |
+| sign flip | 0.313 ± 0.092 | 0.314 ± 0.090 | 0.347 ± 0.131 | **0.779 ± 0.027** |
+| Gaussian noise | 0.736 ± 0.036 | 0.726 ± 0.017 | 0.753 ± 0.021 | **0.784 ± 0.020** |
+| scaling | 0.757 ± 0.058 | 0.756 ± 0.024 | **0.784 ± 0.025** | 0.775 ± 0.038 |
+| free rider | 0.684 ± 0.037 | 0.649 ± 0.038 | 0.737 ± 0.022 | **0.770 ± 0.009** |
 
-Attack resilience is accuracy under attack divided by clean accuracy, so 1.0 means the attack had no effect. Detection counts a malicious vehicle as caught when its trust ends below the threshold.
+Attack resilience is accuracy under attack ÷ accuracy of the clean run with the same defence and seed.
 
-| Attack | FedAvg resilience | TrustFed resilience | TrustFed detection precision / recall |
-|---|---|---|---|
-| label flip | 0.80 | 0.95 | 0.86 / 0.50 |
-| sign flip | 0.43 | 0.99 | 0.86 / 1.00 |
-| Gaussian noise | 0.98 | 0.98 | 0.83 / 0.83 |
-| scaling | 1.00 | 0.95 | 0.00 / 0.00 |
-| free rider | 0.92 | 1.00 | 0.92 / 0.92 |
+| Attack | FedAvg | Median | Krum | **TrustFed-IoV** | TrustFed detection precision / recall |
+|---|---|---|---|---|---|
+| label flip | 0.82 ± 0.16 | 0.85 ± 0.17 | 0.88 ± 0.11 | **0.99 ± 0.02** | 0.93 / 0.68 |
+| sign flip | 0.40 ± 0.11 | 0.42 ± 0.11 | 0.45 ± 0.15 | **1.00 ± 0.01** | 0.96 / 0.65 |
+| Gaussian noise | 0.95 ± 0.03 | 0.95 ± 0.04 | 0.97 ± 0.04 | **1.00 ± 0.00** | 0.91 / 0.70 |
+| scaling | 0.96 ± 0.04 | 0.98 ± 0.03 | 0.98 ± 0.02 | **0.99 ± 0.02** | – |
+| free rider | 0.88 ± 0.08 | 0.86 ± 0.05 | 0.95 ± 0.05 | **0.98 ± 0.02** | 0.91 / 0.78 |
 
-![Accuracy under attack](docs/figures/attack_accuracy.png)
+![Accuracy under attack](results/paper/attacks/attack_panels.png)
 
-![Trust of honest vs malicious vehicles](docs/figures/trust_evolution.png)
+![Trust of honest vs malicious vehicles](results/paper/attacks/trust_evolution.png)
 
-In this setting, the scaling attack multiplies an honestly trained update. It therefore acts like a larger learning rate and does not hurt FedAvg. TrustFed's median-norm clipping removes the extra magnitude, so the attack has no effect, and because these vehicles are otherwise honest they are (correctly) not flagged.
+What the tables show:
+- **TrustFed-IoV stays within 1–2 % of its clean accuracy under every attack.** It is also the only defence that withstands sign flipping. A likely reason is that the coordinate-wise median and Krum need a malicious minority in *each* small edge cohort (about 6 vehicles), which random selection often violates at 30 % attackers, whereas trust accumulates evidence across rounds.
+- **Detection is conservative.** A vehicle counts as detected when its final trust is below the 0.35 threshold. Precision is high, but some attackers end just above the threshold. They are still neutralised, because their updates receive zero weight whenever they point away from the root reference.
+- **Scaling.** Here the scaling attack multiplies an honestly trained update, so it acts like a larger learning rate rather than poison. Median-norm clipping removes the extra magnitude, and these vehicles are (correctly) not flagged.
 
 ### FL algorithms
 
-These runs use TrustFed-IoV with no attack.
+TrustFed-IoV, no attack.
 
-| Algorithm | Accuracy (last 5) | Best | Rounds to 80 % |
-|---|---|---|---|
-| FedAvg | 0.771 | 0.811 | 29 |
-| FedProx (μ = 0.01) | 0.771 | 0.811 | 29 |
-| FedNova | 0.789 | 0.797 | – |
-| **FedDyn** | **0.834** | **0.862** | **14** |
-| SCAFFOLD | 0.752 | 0.756 | – |
+| Algorithm | Acc (last 5) | F1 (last 5) | Rounds to 80 % | Upload (MB) |
+|---|---|---|---|---|
+| FedAvg | 0.771 ± 0.026 | 0.751 ± 0.038 | 26.0 ± 6.7 | 24.7 |
+| FedProx (μ = 0.01) | 0.773 ± 0.028 | 0.753 ± 0.041 | 26.0 ± 6.7 | 24.6 |
+| FedNova | 0.784 ± 0.010 | 0.767 ± 0.017 | 25.2 ± 5.9 | 24.6 |
+| **FedDyn** | **0.809 ± 0.010** | **0.797 ± 0.013** | **13.6 ± 2.9** | 24.8 |
+| SCAFFOLD | 0.760 ± 0.023 | 0.727 ± 0.036 | 26 (1 of 5 seeds) | 49.4 |
 
-With one local epoch and μ = 0.01, the FedProx proximal term barely changes the update, so FedProx ends up almost the same as FedAvg.
+- FedDyn converges about twice as fast as the others.
+- SCAFFOLD also uploads its control variates, which doubles the upload.
+- With one local epoch and μ = 0.01, FedProx is almost identical to FedAvg.
 
 ### Communication compression
 
-Uploads are the vehicle-to-RSU link that compression targets. The global model is broadcast uncompressed, about 34 MB in every run.
+Compression applies to the vehicle → RSU upload. The global model is broadcast uncompressed (about 27 MB in every run).
 
-| Method | Upload (MB) | Upload reduction | Accuracy (last 5) |
+| Method | Upload (MB) | Reduction | Acc (last 5) |
 |---|---|---|---|
-| none (32-bit dense) | 31.1 | 1× | 0.771 |
-| top-k (10 %) + error feedback | 6.3 | 5.0× | 0.729 |
-| 8-bit stochastic quantisation | 7.7 | 4.0× | 0.763 |
-| top-k + quantisation | 3.9 | 7.9× | 0.750 |
-| top-k + quantisation + adaptive frequency | 2.8 | **11.1×** | 0.727 |
+| none (32-bit dense) | 24.7 ± 1.7 | 1× | 0.771 ± 0.026 |
+| top-k (10 %) + error feedback | 5.0 ± 0.3 | 4.9× | 0.782 ± 0.023 |
+| 8-bit stochastic quantisation | 6.2 ± 0.4 | 4.0× | 0.782 ± 0.021 |
+| top-k + quantisation | 3.1 ± 0.2 | 8.0× | 0.765 ± 0.017 |
+| top-k + quantisation + adaptive frequency | **2.2 ± 0.1** | **11.3×** | 0.772 ± 0.016 |
 
-### Privacy, models, selection and hierarchy
+Compression saves an order of magnitude of upload traffic with no significant loss of accuracy.
 
-| Setting | Accuracy (last 5) | Notes |
-|---|---|---|
-| no privacy | 0.771 | membership-inference AUC 0.50 |
-| secure aggregation | 0.761 | edge never sees individual updates; latency 0.058 s → 0.045 s (sketch-first upload) |
-| DP σ = 0.05 / 0.1 / 0.3 | 0.789 / 0.736 / 0.669 | stronger noise costs accuracy |
-| DP σ = 0.1 + secure aggregation | 0.745 | |
-| 1D-CNN / LSTM / Transformer | 0.770 / 0.645 / 0.784 | CNN has 4.2k parameters, which cuts communication 4.6× |
-| random / trust / energy / trust+energy selection | 0.768 / 0.750 / 0.744 / 0.771 | |
-| trust+energy without the mobility predictor | 0.774 | |
-| flat FL / hierarchical / hierarchical with 2 edge rounds | 0.775 / 0.771 / 0.818 | 2 edge rounds converge in 18 rounds instead of 29, at the cost of extra traffic |
-| XGBoost centralised / federated bagging | 0.935 / 0.908 | non-FL reference |
+### Privacy
 
-The membership-inference AUC is about 0.5 for every configuration, so the small models barely overfit and leak little membership information. The DP budgets reached in 30 rounds are large: ε ≈ 12 000 / 3 000 / 300 for σ = 0.05 / 0.1 / 0.3 at δ = 1e-5. Meaningful formal guarantees at this model size would need more clients per round or stronger noise; the privacy suite shows the accuracy cost of that trade-off.
+ε is the (ε, δ = 10⁻⁵) budget after 30 rounds for a vehicle that takes part in every round. No amplification by subsampling is claimed.
+
+| Setting | Acc (last 5) | ε | MIA AUC |
+|---|---|---|---|
+| no privacy | 0.771 ± 0.026 | – | 0.501 ± 0.015 |
+| secure aggregation only | 0.774 ± 0.027 | – | 0.498 ± 0.038 |
+| local DP, σ = 0.05 / 0.1 / 0.3 | 0.758 / 0.710 / 0.578 | 12 010 / 3 010 / 343 | ≈ 0.50 |
+| secure aggregation + distributed DP, σ = 0.1 | 0.759 ± 0.011 | 3 010 | 0.505 ± 0.025 |
+| secure aggregation + distributed DP, σ = 0.3 | 0.644 ± 0.027 | 343 | 0.496 ± 0.014 |
+| secure aggregation + distributed DP, σ = 0.5 | 0.527 ± 0.019 | 130 | 0.488 ± 0.018 |
+| secure aggregation + distributed DP, σ = 1.0 | 0.398 ± 0.065 | 40 | 0.509 ± 0.014 |
+
+- **Secure aggregation is essentially free in accuracy.** It also lowers upload traffic, because rejected vehicles only send a 128-value sketch.
+- **Distributed DP under secure aggregation keeps more accuracy than local DP** at the same ε. Each vehicle adds only σC/√3 noise.
+- **Single-digit ε is not reachable at this scale.** With 40 vehicles, about 10 participants per round and a 21k-parameter model, it would need far more participants per round.
+- **The membership-inference attack finds no measurable leakage** (AUC ≈ 0.5) in any configuration. The small models do not overfit their training data.
+
+### Mobility-aware and energy-aware selection, hierarchy, models
+
+| Setting | Acc (last 5) | V2I packet delivery | Operational vehicles at end | Notes |
+|---|---|---|---|---|
+| random selection | 0.775 ± 0.014 | 0.860 ± 0.016 | 24.2 ± 2.6 | |
+| trust selection | 0.783 ± 0.028 | 0.864 ± 0.017 | 24.2 ± 2.6 | |
+| energy-aware selection | 0.780 ± 0.028 | 0.902 ± 0.011 | **26.0 ± 2.1** | |
+| trust + energy, GRU predictor (default) | 0.771 ± 0.026 | **0.908 ± 0.011** | 25.2 ± 1.9 | |
+| trust + energy, constant-velocity predictor | **0.790 ± 0.007** | **0.908 ± 0.017** | 25.0 ± 2.9 | |
+| trust + energy, no mobility awareness | 0.777 ± 0.025 | 0.874 ± 0.012 | 24.4 ± 3.4 | |
+| flat FL (no edge layer) | 0.785 ± 0.024 | 0.903 ± 0.010 | 26.0 ± 2.1 | |
+| hierarchical, 2 edge rounds per cloud round | **0.822 ± 0.019** | 0.887 ± 0.006 | 19.4 ± 2.2 | converges in 16 rounds; 1.8× traffic, 1.4× energy |
+| 1D-CNN (4.2k parameters) | 0.788 ± 0.026 | 0.953 ± 0.005 | 29.2 ± 2.8 | 4.6× less traffic, 44 % less energy |
+| Transformer | 0.780 ± 0.051 | 0.919 ± 0.019 | 26.2 ± 2.2 | converges in 13.6 rounds |
+| LSTM | 0.642 ± 0.015 | 0.935 ± 0.005 | 27.6 ± 2.3 | |
+| XGBoost, centralised / federated bagging (reference, not FL) | 0.931 ± 0.006 / 0.901 ± 0.006 | – | – | |
+
+What this shows:
+- **Mobility-aware selection raises the delivery ratio of model transfers** from 0.86–0.87 to 0.91, because vehicles about to leave RSU coverage are avoided. On this Manhattan grid, a constant-velocity predictor is as good as the GRU.
+- **Energy-aware selection keeps slightly more vehicles above the participation battery threshold** (26.0 against 24.2 for random selection). The effect is modest at the default weighting (β = 0.2).
+- **Extra edge rounds trade communication and energy for accuracy.**
+- **Model size dominates the communication and energy cost.**
+
+All results come from a simulation and support relative comparisons between methods, not absolute claims about real deployments.
 
 ## Project structure
 
@@ -269,7 +316,7 @@ pytest                       # unit and end-to-end tests
 ruff check .                 # lint
 ```
 
-GitHub Actions runs linting, the test suite on Python 3.10–3.12, and two smoke experiments (one clean, one under attack) on every push. The full benchmark suites can be started manually from the *Benchmarks* workflow.
+GitHub Actions runs linting (ruff, strict formatting), the test suite on Python 3.10–3.12, and two smoke experiments (one clean, one under a sign-flip attack) on every push. The full benchmark suites, optionally over several seeds, can be started manually from the *Benchmarks* workflow.
 
 ## References
 
@@ -289,6 +336,10 @@ GitHub Actions runs linting, the test suite on Python 3.10–3.12, and two smoke
 - Stich et al., *Sparsified SGD with Memory*, NeurIPS 2018
 - Shokri et al., *Membership Inference Attacks Against Machine Learning Models*, IEEE S&P 2017
 - Hsu et al., *Measuring the Effects of Non-Identical Data Distribution for Federated Visual Classification*, 2019
+
+## Citation
+
+If you use TrustFed-IoV, please cite it using the metadata in [`CITATION.cff`](CITATION.cff) (GitHub shows a *Cite this repository* button).
 
 ## License
 
