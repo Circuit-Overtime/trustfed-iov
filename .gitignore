@@ -15,3 +15,8 @@ results/*
 .DS_Store
 .vscode/
 .idea/
+
+# report build outputs and the university template
+paper/build/
+paper/template.docx
+/Project Report Format.docx

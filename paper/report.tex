@@ -1,0 +1,49 @@
+% Stand-alone LaTeX version of the report (pdflatex + bibtex, or Overleaf).
+% The official submission is the Word file built by tools/build_docx.py from
+% body.tex and the university template; this file shares the same chapters.
+\documentclass[12pt,letterpaper]{report}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb,graphicx,booktabs}
+\usepackage[left=2.54cm,right=2.09cm,top=1.75cm,bottom=2.2cm]{geometry}
+\usepackage{setspace}
+\usepackage[hidelinks]{hyperref}
+\onehalfspacing
+\renewcommand{\bibname}{References}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  {\large A Project Report\par on\par}
+  \vspace{1.5em}
+  {\LARGE\bfseries TrustFed-IoV: A Secure, Trust- and Energy-Aware Hierarchical
+   Federated Learning Framework for the Internet of Vehicles\par}
+  \vfill
+  {\large Department of Computer Science and Engineering\par
+   JIS University, Agarpara, Kolkata\par}
+  \vspace{1em}
+  {\large December 2026\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\input{chapters/00-abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapters/01-introduction}
+\input{chapters/02-objective}
+\input{chapters/03-literature-review}
+\input{chapters/04-methodology}
+\input{chapters/05-results}
+\input{chapters/06-conclusion}
+\input{chapters/07-future-scope}
+
+\bibliographystyle{unsrt}
+\bibliography{references}
+
+\end{document}

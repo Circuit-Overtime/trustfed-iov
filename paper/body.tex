@@ -1,0 +1,21 @@
+% Entry point for the Word build (tools/build_docx.py runs pandoc on this file).
+% The front matter (cover, certificate, contents, acknowledgement) comes from the
+% university template and metadata.yaml, so only the abstract, chapters and
+% references are here. Keep the chapter files in sync with report.tex.
+\documentclass[12pt]{report}
+\usepackage{amsmath,amssymb,graphicx,booktabs}
+\begin{document}
+
+\input{chapters/00-abstract}
+\input{chapters/01-introduction}
+\input{chapters/02-objective}
+\input{chapters/03-literature-review}
+\input{chapters/04-methodology}
+\input{chapters/05-results}
+\input{chapters/06-conclusion}
+\input{chapters/07-future-scope}
+
+\chapter*{References}
+\bibliography{references}
+
+\end{document}

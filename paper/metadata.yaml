@@ -1,0 +1,41 @@
+# Front-matter details for the project report.
+# Fill in every "TODO" field; the build fills the university template with these values.
+
+title: "TrustFed-IoV: A Secure, Trust- and Energy-Aware Hierarchical Federated Learning Framework for the Internet of Vehicles"
+
+# Report type used in the bonafide certificate ("minor project report" / "major project report").
+report_type: "major project report"
+
+# Cover-page subject line and programme line.
+subject: "Subject: Major Project-I (YCS TODO)"          # TODO: confirm subject name and code
+programme: "Bachelor of Technology in Computer Science and Engineering, 4th Year, 7th Semester"
+semester_line: "4th Year, 7th Semester"                   # used under the acknowledgement
+
+month_year: "December 2026"
+
+# Team members (2-5). Order = order on the cover page and in the certificate.
+members:
+  - name: "TODO Member 1"
+    roll: "TODO"
+    jisu_id: "TODO"
+  - name: "TODO Member 2"
+    roll: "TODO"
+    jisu_id: "TODO"
+  - name: "TODO Member 3"
+    roll: "TODO"
+    jisu_id: "TODO"
+  - name: "TODO Member 4"
+    roll: "TODO"
+    jisu_id: "TODO"
+  - name: "TODO Member 5"
+    roll: "TODO"
+    jisu_id: "TODO"
+
+supervisor:
+  name: "TODO Supervisor Name"
+  designation: "TODO Designation"
+  pronoun: "his"   # used in the acknowledgement ("for his guidance ..."); his | her | their
+
+hod:
+  name: "Prof. Sandip Roy"
+  designation: "Professor & HOD"
