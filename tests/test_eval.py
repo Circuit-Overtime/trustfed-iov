@@ -63,7 +63,8 @@ def test_attack_success_rate_untargeted_and_none():
     y = np.array([0, 1, 2, 3])
     pred = np.array([0, 1, 0, 0])
     model = _Fixed(C)
-    assert M.attack_success_rate(model, _onehot_inputs(pred, C), y, "sign_flip", C) == pytest.approx(0.5)
+    # untargeted attacks have no per-model success rate (measured against a clean run)
+    assert np.isnan(M.attack_success_rate(model, _onehot_inputs(pred, C), y, "sign_flip", C))
     assert M.attack_success_rate(model, _onehot_inputs(pred, C), y, "none", C) == 0.0
 
 

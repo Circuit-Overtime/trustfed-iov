@@ -65,9 +65,9 @@ def attack_success_rate(
 
     For ``label_flip`` (``y -> C-1-y``) this is the fraction of test samples that
     the global model classifies as the *flipped* label, i.e. the attacker's goal.
-    For untargeted attacks the success is the misclassification rate
-    ``1 - accuracy``; the caller can normalise it against a clean reference
-    with :func:`attack_resilience`.
+    Untargeted attacks have no attacker label, so a per-model success rate is not
+    defined (``nan``); their success is measured as the relative accuracy drop
+    against a clean run (``1 - attack_resilience``).
     """
     if attack_name in (None, "", "none") or len(y_test) == 0:
         return 0.0
@@ -79,7 +79,7 @@ def attack_success_rate(
         if not mask.any():
             return 0.0
         return float(np.mean(pred[mask] == target[mask]))
-    return float(np.mean(pred != np.asarray(y_test)))
+    return float("nan")
 
 
 def attack_resilience(acc_attacked: float, acc_clean: float) -> float:

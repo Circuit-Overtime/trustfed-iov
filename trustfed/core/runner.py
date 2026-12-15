@@ -24,7 +24,15 @@ import numpy as np
 import torch
 
 from trustfed.config import Config
-from trustfed.core.hierarchy import CloudServer, Contribution, EdgeResult, EdgeServer, RSUNode
+from trustfed.core.hierarchy import (
+    MIN_SECURE_GROUP,
+    SKETCH_DIM,
+    CloudServer,
+    Contribution,
+    EdgeResult,
+    EdgeServer,
+    RSUNode,
+)
 from trustfed.eval import metrics as M
 from trustfed.types import ClientUpdate, RoundMetrics, TxResult
 from trustfed.utils import get_flat_params, get_logger, num_params, set_flat_params, set_seed
@@ -74,6 +82,11 @@ class History:
             self.summary["clean_accuracy"] = float(clean_accuracy)
             acc = self.summary.get("final_accuracy_last5", self.summary["final_accuracy"])
             self.summary["attack_resilience"] = M.attack_resilience(acc, clean_accuracy)
+            if self.summary.get("poisoning_success_rate") is None and self.summary.get("config", {}).get(
+                "attack", "none"
+            ) not in (None, "none"):
+                # untargeted attacks: success = relative accuracy drop against the clean run
+                self.summary["poisoning_success_rate"] = 1.0 - self.summary["attack_resilience"]
 
     # ---------------------------------------------------------------- io
     def save(self, out_dir: str | Path) -> Path:
@@ -258,18 +271,31 @@ class Experiment:
 
         # ---- modules
         self.trust = TrustEvaluator(V, sec.trust_weights, ema=sec.trust_ema)
+        if sec.selection != "random" and sec.trust_threshold >= self.trust.init:
+            raise ValueError(
+                f"security.trust_threshold={sec.trust_threshold} must be below the initial trust "
+                f"{self.trust.init}, otherwise no vehicle can ever be selected"
+            )
         self.selector = ClientSelector(sec, self.rng)
         self.compressor = Compressor(cfg.compression, seed=cfg.seed)
         self.adaptive = (
             AdaptiveFrequency(cfg.compression.adaptive_threshold) if cfg.compression.adaptive_freq else None
         )
         self.accountant = (
-            RDPAccountant(cfg.privacy.dp_noise, min(1.0, cfg.fl.clients_per_round))
-            if cfg.privacy.dp
-            else None
+            # q = 1: trust/energy-weighted selection is not uniform subsampling, so no
+            # privacy amplification by subsampling is claimed (conservative accounting)
+            RDPAccountant(cfg.privacy.dp_noise, 1.0) if cfg.privacy.dp else None
         )
         n_agg = self.n_agg = self.num_edges if cfg.fl.hierarchical else V
-        self.algorithm = get_algorithm(cfg.fl.algorithm, cfg.fl, self.dim, num_clients=n_agg)
+        # FedDyn's server state is defined over all N vehicles (the edges report the sum of
+        # their accepted deltas); SCAFFOLD's c_delta is pre-scaled by the edges (c_scale)
+        n_algo = V if cfg.fl.algorithm == "feddyn" else n_agg
+        self.algorithm = get_algorithm(cfg.fl.algorithm, cfg.fl, self.dim, num_clients=n_algo)
+        if cfg.fl.algorithm == "scaffold" and (cfg.privacy.dp or cfg.privacy.secure_agg):
+            log.warning(
+                "SCAFFOLD control variates are uploaded in plaintext and are not covered by "
+                "the DP / secure-aggregation guarantees"
+            )
         self.trainer = LocalTrainer(cfg.fl, cfg.device)
         self.cloud = CloudServer(cfg, self.model, self.algorithm, self.trainer, self.root_X, self.root_y)
         rsu_to_edge = np.asarray(self.net.mobility.rsu_to_edge)
@@ -285,6 +311,9 @@ class Experiment:
         }
         self.flat_edge = EdgeServer(-1, cfg, self.trust, {}, c_scale=1.0)
         self.client_state: list[dict] = [{} for _ in range(V)]
+        # per-vehicle state after local training; committed only once the update is accepted
+        self._pending_state: dict[int, dict] = {}
+        self._train_time: dict[int, float] = {}
         self.selected_counts = np.zeros(V)
         self._energy_mark = float(self.net.energy.total_consumed())
         self._setup_done = True
@@ -314,24 +343,37 @@ class Experiment:
             steps = max(1, cfg.fl.local_epochs * math.ceil(len(self.client_y[vid]) / cfg.fl.batch_size))
             claimed = self.attack.claimed_samples(len(self.client_y[vid]))
             return ClientUpdate(vid, fake.float(), claimed, 0.0, steps, malicious=True)
+        state = dict(self.client_state[vid])
         upd = self.trainer.train(
             self.model,
             start_vec,
             self.client_X[vid],
             self.client_y[vid],
-            self.client_state[vid],
+            state,
             self.algorithm.state,
             self.rng,
         )
+        self._pending_state[vid] = state
         upd.vid = vid
         upd.malicious = bool(self.malicious[vid])
         self.net.energy.consume(
             vid,
             self.net.energy.train_energy(vid, len(self.client_y[vid]), cfg.fl.local_epochs, self.dim),
         )
+        self._train_time[vid] = self._train_time.get(vid, 0.0) + self._last_train_time(vid)
         if self.malicious[vid]:
             upd.delta = self.attack.poison_update(upd.delta, self.rng).float()
         return upd
+
+    def _last_train_time(self, vid: int) -> float:
+        """Local training time (s) of the last :meth:`EnergyModel.train_energy` call."""
+        pending = getattr(self.net.energy, "pending_compute_s", None)
+        if pending is None:
+            return 0.0
+        try:
+            return float(pending[vid])
+        except (KeyError, IndexError, TypeError):
+            return 0.0
 
     # ------------------------------------------------------------------ round
     def run_round(self, r: int) -> RoundMetrics:
@@ -381,6 +423,8 @@ class Experiment:
         assign = {int(v): (states[v].edge_id if hier else -1) for v in selected}
 
         received_all: set[int] = set()
+        self._train_time = {}
+        vlat: dict[int, float] = {}  # per-vehicle time spent this round (download + train + upload)
         edge_vecs = {e: self.global_vec.clone() for e in set(assign.values())}
         edge_results: dict[int, EdgeResult] = {}
         secure = cfg.privacy.secure_agg
@@ -390,6 +434,7 @@ class Experiment:
             tx = self.net.transmit(vid, int(nbytes), "up")
             txs.append(tx)
             up_bytes += int(nbytes)
+            vlat[vid] = vlat.get(vid, 0.0) + float(tx.latency_s)
             return tx
 
         for er in range(edge_rounds):
@@ -405,15 +450,18 @@ class Experiment:
                     tx = self.net.transmit(vid, 4 * self.dim, "down")
                     txs.append(tx)
                     down_bytes += 4 * self.dim
+                    vlat[vid] = vlat.get(vid, 0.0) + float(tx.latency_s)
                     if not tx.success:
                         dropped.append(vid)
                         continue
                     upd = self._local_update(vid, start)
-                    if cfg.privacy.dp:
-                        # distributed Gaussian mechanism: each of the m participants adds
-                        # N(0, (sigma*C)^2 / m) so the *sum* carries the central-DP noise
-                        # sigma*C (compatible with secure aggregation).
-                        sigma_i = cfg.privacy.dp_noise / math.sqrt(max(1, len(members)))
+                    if cfg.privacy.dp and not self.malicious[vid]:
+                        # Gaussian mechanism (clip to C, add noise). With secure aggregation
+                        # every released group sum has >= MIN_SECURE_GROUP members, so each
+                        # vehicle adds sigma*C/sqrt(MIN_SECURE_GROUP) (distributed DP);
+                        # without it each vehicle adds the full sigma*C (local DP).
+                        # Malicious vehicles do not follow the protocol (no clipping).
+                        sigma_i = cfg.privacy.dp_noise / (math.sqrt(MIN_SECURE_GROUP) if secure else 1.0)
                         upd.delta = clip_and_noise(
                             upd.delta, cfg.privacy.dp_clip, sigma_i, self.torch_gen
                         ).float()
@@ -422,12 +470,17 @@ class Experiment:
                     if self.adaptive is not None and not self.adaptive.should_send(
                         vid, upd.delta, float(snr[vid])
                     ):
+                        self.compressor.undelivered(vid)
                         continue  # adaptive frequency: skip this round, not a failure
-                    # 6. upload (full update, or JL sketch under secure aggregation)
-                    first = min(128, self.dim) * 4 if secure else nbytes
+                    # 6. upload (full update, or JL sketch under secure aggregation);
+                    # SCAFFOLD also uploads its control-variate delta (dense float32)
+                    first = min(SKETCH_DIM, self.dim) * 4 if secure else nbytes
+                    if "c_delta" in upd.extra:
+                        first += 4 * self.dim
                     upd.upload_bytes = int(first)
                     tx = uplink(vid, first)
                     if not tx.success:
+                        self.compressor.undelivered(vid)
                         dropped.append(vid)
                         continue
                     contribs.append(
@@ -458,10 +511,26 @@ class Experiment:
                     r * 100 + er,
                     uplink=uplink,
                 )
+                accepted = {v for v, wt in res.weights.items() if wt > 0} if res.delta is not None else set()
+                for c in contribs:
+                    if c.vid in accepted and c.vid in self._pending_state:
+                        self.client_state[c.vid] = self._pending_state.pop(c.vid)
+                    if secure and c.vid not in res.received:
+                        self.compressor.undelivered(c.vid)  # lost in phase 2
+                self._pending_state.clear()
+                prev = edge_results.get(e)
                 if res.delta is not None:
                     edge_vecs[e] = start + res.delta.float()
                     received_all.update(res.received)
-                edge_results[e] = res
+                    if prev is not None and prev.delta is not None:
+                        # several edge rounds: the cloud sees the cumulative regional model;
+                        # accumulate the per-round server statistics
+                        for key in ("c_delta", "delta_sum"):
+                            if key in prev.extra and key in res.extra:
+                                res.extra[key] = res.extra[key] + prev.extra[key]
+                    edge_results[e] = res
+                elif prev is None:
+                    edge_results[e] = res
 
         # trust forgiveness: unobserved vehicles drift back towards the neutral prior so
         # a vehicle that lost trust through network effects (dropped uploads, poor
@@ -492,7 +561,7 @@ class Experiment:
         # ---- metrics
         ev = evaluate(self.model, self.X_test, self.y_test, cfg.data.num_classes)
         if self.accountant is not None:
-            self.accountant.step()
+            self.accountant.step(edge_rounds)
         stats = self.net.stats()
         e_now = float(self.net.energy.total_consumed())
         trust_now = np.asarray(self.trust.scores(), dtype=float)
@@ -511,7 +580,9 @@ class Experiment:
             num_malicious_received=int(sum(mal[v] for v in received_all)),
             upload_bytes=int(up_bytes),
             download_bytes=int(down_bytes),
-            latency_s=float(stats.get("avg_latency_s", np.mean(lat) if lat else 0.0)),
+            latency_s=float(
+                max((vlat.get(v, 0.0) + self._train_time.get(v, 0.0) for v in received_all), default=0.0)
+            ),
             pdr=float(stats.get("pdr", 0.0)),
             throughput_bps=float(stats.get("throughput_bps", 0.0)),
             energy_j=e_now - self._energy_mark,
@@ -526,6 +597,8 @@ class Experiment:
             extra={
                 "eligible": int(len(candidates)),
                 "tx_success_rate": float(np.mean([t.success for t in txs])) if txs else 0.0,
+                "transfer_latency_s": float(np.mean(lat)) if lat else 0.0,
+                "v2i_pdr": float(stats.get("v2i_pdr", stats.get("pdr", 0.0))),
             },
         )
         self._energy_mark = e_now
@@ -570,7 +643,10 @@ class Experiment:
         up = int(sum(h.curve("upload_bytes")))
         down = int(sum(h.curve("download_bytes")))
         # membership inference on the final model: train members vs. test non-members
-        honest = [v for v in range(cfg.sim.num_vehicles) if not self.malicious[v]]
+        # members: training data of honest vehicles that actually took part in training
+        honest = [
+            v for v in range(cfg.sim.num_vehicles) if not self.malicious[v] and self.selected_counts[v] > 0
+        ]
         Xm = np.concatenate([self.client_X[v] for v in honest]) if honest else self.root_X
         ym = np.concatenate([self.client_y[v] for v in honest]) if honest else self.root_y
         n = min(1000, len(ym), len(self.y_test))
@@ -605,7 +681,12 @@ class Experiment:
             "mean_pdr": float(np.mean(h.curve("pdr"))) if h.rounds else 0.0,
             "mean_throughput_bps": float(np.mean(h.curve("throughput_bps"))) if h.rounds else 0.0,
             "mean_received_per_round": float(np.mean(h.curve("num_received"))) if h.rounds else 0.0,
-            "poisoning_success_rate": float(last.attack_success_rate),
+            # targeted attacks (label flipping): fraction of test samples pushed to the
+            # attacker's label; untargeted attacks: filled in by set_clean_reference as the
+            # relative accuracy drop against the clean run
+            "poisoning_success_rate": float(last.attack_success_rate)
+            if cfg.security.attack == "label_flip"
+            else None,
             "malicious_received_total": int(sum(h.curve("num_malicious_received"))),
             "attack_resilience": None,
             "membership_inference_auc": float(mia),
