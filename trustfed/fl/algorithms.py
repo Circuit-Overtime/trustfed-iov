@@ -84,6 +84,31 @@ class ServerAlgorithm:
         return global_vec + self.weighted_delta(updates, weights).to(global_vec)
 
 
+def _accepted(updates: list[ClientUpdate], weights: np.ndarray | None) -> list[bool]:
+    """Updates that take part in the aggregate (all of them, or those with weight > 0)."""
+    if weights is None:
+        return [True] * len(updates)
+    w = np.asarray(weights, dtype=float).reshape(-1)
+    return [bool(x > 0) for x in w]
+
+
+def _participant_delta_sum(updates: list[ClientUpdate], weights: np.ndarray | None) -> torch.Tensor:
+    """Sum of the participants' model deltas, used by the FedDyn server state.
+
+    Hierarchical / secure aggregation points cannot forward individual deltas,
+    so they report ``extra["delta_sum"]`` (sum over the clients they accepted)
+    and ``extra``-less updates fall back to their own delta. Updates with zero
+    weight (e.g. rejected by the trust model) are excluded.
+    """
+    total = torch.zeros_like(updates[0].delta, dtype=torch.float32)
+    for u, k in zip(updates, _accepted(updates, weights)):
+        if not k:
+            continue
+        ds = u.extra.get("delta_sum")
+        total += (u.delta if ds is None else ds).detach().cpu().float()
+    return total
+
+
 class FedProx(ServerAlgorithm):
     """FedProx uses FedAvg aggregation; the proximal term lives on the client."""
 
@@ -121,8 +146,7 @@ class FedDyn(ServerAlgorithm):
             return global_vec.clone()
         alpha = self.cfg.dyn_alpha
         m = self._total_clients(len(updates))
-        deltas = _stack(updates)
-        self.state["h"] = self.state["h"] - alpha / m * deltas.sum(0)
+        self.state["h"] = self.state["h"] - alpha / m * _participant_delta_sum(updates, weights)
         mean_delta = self.weighted_delta(updates, weights)
         return global_vec + (mean_delta - self.state["h"] / alpha).to(global_vec)
 
@@ -141,11 +165,15 @@ class Scaffold(ServerAlgorithm):
         if not updates:
             return global_vec.clone()
         n_total = self._total_clients(len(updates))
-        c_deltas = [u.extra.get("c_delta") for u in updates]
-        c_mean = torch.stack(
-            [torch.zeros(self.dim) if c is None else c.detach().cpu().float() for c in c_deltas]
-        ).mean(0)
-        self.state["c"] = self.state["c"] + len(updates) / n_total * c_mean
+        keep = _accepted(updates, weights)
+        c_sum = torch.zeros(self.dim)
+        for u, k in zip(updates, keep):
+            c = u.extra.get("c_delta")
+            if k and c is not None:
+                c_sum += c.detach().cpu().float()
+        # c += |S|/N * mean_{i in S} c_delta_i  ==  c += (1/N) * sum_{i in S} c_delta_i,
+        # where S only contains the updates that were accepted (non-zero weight).
+        self.state["c"] = self.state["c"] + c_sum / n_total
         step = self.global_lr * self.weighted_delta(updates, weights)
         return global_vec + step.to(global_vec)
 
