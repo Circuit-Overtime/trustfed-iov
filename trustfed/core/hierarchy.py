@@ -106,7 +106,9 @@ def sketch_matrix(dim: int, k: int, seed: int) -> torch.Tensor:
     return torch.randn(k, dim, generator=g) / math.sqrt(k)
 
 
-def cohort_normalised(quality: np.ndarray, min_cohort: int = 3) -> np.ndarray:
+def cohort_normalised(
+    quality: np.ndarray, min_cohort: int = 3, anchor: float | None = None
+) -> tuple[np.ndarray, float | None]:
     """Quality relative to the median of the cohort, clipped to [0, 1].
 
     With non-IID vehicles even honest updates only have a moderate cosine to the
@@ -114,16 +116,19 @@ def cohort_normalised(quality: np.ndarray, min_cohort: int = 3) -> np.ndarray:
     slowly erode honest trust. Dividing by the cohort median maps a typical
     honest update to ~1 while updates the reference rejects (score 0: sign
     flipping, noise) stay at 0. Robust as long as fewer than half of a cohort
-    is malicious; small cohorts keep the absolute score.
+    is malicious.
+
+    Small cohorts cannot estimate the median reliably, so they reuse ``anchor``,
+    the anchor of the last sufficiently large cohort (if any). Returns the
+    normalised scores and the anchor that should be remembered.
     """
     q = np.asarray(quality, dtype=float)
-    if len(q) < min_cohort:
-        return np.clip(q, 0.0, 1.0)
     pos = q[q > 1e-6]
-    if len(pos) < min_cohort:
-        return np.clip(q, 0.0, 1.0)
-    anchor = COHORT_FRACTION * float(np.median(pos))
-    return np.clip(q / anchor, 0.0, 1.0)
+    if len(q) >= min_cohort and len(pos) >= min_cohort:
+        anchor = COHORT_FRACTION * float(np.median(pos))
+    if anchor is None or anchor <= 0:
+        return np.clip(q, 0.0, 1.0), anchor
+    return np.clip(q / anchor, 0.0, 1.0), anchor
 
 
 # --------------------------------------------------------------------------- RSU
@@ -180,6 +185,7 @@ class EdgeServer:
         self.c_scale = c_scale
         self.cfg = cfg
         self.trust = trust
+        self.quality_anchor: float | None = None
         self.rsus = rsus  # rsu_id -> RSUNode belonging to this edge (others created lazily)
 
     # ............................................................ helpers
@@ -270,7 +276,7 @@ class EdgeServer:
         else:
             view, ref_view = deltas, reference.float()
         quality = np.asarray(model_quality(view, ref_view), dtype=float)
-        trust_quality = cohort_normalised(quality)
+        trust_quality, self.quality_anchor = cohort_normalised(quality, anchor=self.quality_anchor)
 
         # ---- trust update for every participant
         for c, q in zip(contribs, trust_quality):

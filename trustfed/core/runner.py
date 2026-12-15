@@ -375,7 +375,9 @@ class Experiment:
         else:
             selected = np.zeros(0, dtype=int)
         self.selected_counts[selected] += 1
-        participation = np.asarray(participation_ratio(self.selected_counts, r), dtype=float)
+        # participation relative to the fleet-wide selection rate observed so far
+        rate = float(self.selected_counts.sum()) / max(V * r, 1)
+        participation = np.asarray(participation_ratio(self.selected_counts, r, rate), dtype=float)
         assign = {int(v): (states[v].edge_id if hier else -1) for v in selected}
 
         received_all: set[int] = set()
@@ -462,12 +464,16 @@ class Experiment:
                 edge_results[e] = res
 
         # trust forgiveness: unobserved vehicles drift back towards the neutral prior so
-        # an honest vehicle excluded after one bad round can be re-evaluated later
-        # (a detected attacker is re-excluded as soon as it is observed again).
+        # a vehicle that lost trust through network effects (dropped uploads, poor
+        # coverage) can be re-evaluated later. Vehicles whose accumulated model-quality
+        # evidence is below the quality gate are *not* forgiven: their low trust is
+        # backed by rejected updates, not by bad luck on the channel.
         observed = set(int(v) for v in selected)
         prior = 0.5
         for v in range(V):
             t = self.trust.score(v)
+            if self.trust.factors(v)["model_quality"] < self.trust.quality_critical:
+                continue
             if v not in observed and t < prior:
                 self.trust.penalise(v, -TRUST_FORGIVENESS * (prior - t))
 

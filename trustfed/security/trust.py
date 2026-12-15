@@ -69,6 +69,12 @@ class TrustEvaluator:
         Memory used when trust decreases; defaults to ``ema**2`` (faster drop).
     quality_critical:
         Gate threshold :math:`q_{crit}` on the model-quality factor.
+    quality_memory:
+        The model-quality factor accumulates evidence over rounds,
+        :math:`q_i \\leftarrow m q_i + (1-m) \\hat q_i`, so that one atypical
+        (e.g. strongly non-IID) honest update cannot trip the quality gate,
+        while an attacker that is consistently rejected reaches it within two
+        to three observations. ``0`` disables the smoothing.
     """
 
     def __init__(
@@ -79,6 +85,7 @@ class TrustEvaluator:
         init: float = 0.5,
         down_ema: float | None = None,
         quality_critical: float = QUALITY_CRITICAL,
+        quality_memory: float = 0.5,
     ) -> None:
         if not 0.0 <= ema < 1.0:
             raise ValueError("ema must be in [0, 1)")
@@ -93,6 +100,9 @@ class TrustEvaluator:
         self.ema_up = float(ema)
         self.ema_down = float(ema**2 if down_ema is None else down_ema)
         self.quality_critical = float(quality_critical)
+        if not 0.0 <= quality_memory < 1.0:
+            raise ValueError("quality_memory must be in [0, 1)")
+        self.quality_memory = float(quality_memory)
         self.init = float(init)
         self._trust = np.full(self.num_vehicles, self.init, dtype=np.float64)
         self._factors = [dict.fromkeys(FACTORS, self.init) for _ in range(self.num_vehicles)]
@@ -137,8 +147,13 @@ class TrustEvaluator:
         }
         f = self._factors[vid]
         for k, v in obs.items():
-            if v is not None:
-                f[k] = float(np.clip(v, 0.0, 1.0))
+            if v is None:
+                continue
+            v = float(np.clip(v, 0.0, 1.0))
+            if k == "model_quality":
+                m = self.quality_memory
+                v = m * f[k] + (1.0 - m) * v
+            f[k] = v
         r = self.raw_trust(f)
         self._raw[vid] = r
         t = self._trust[vid]
@@ -223,13 +238,22 @@ def model_quality(
     return q.cpu().numpy().astype(np.float64)
 
 
-def participation_ratio(selected_counts: Sequence[float] | np.ndarray, rounds_elapsed: int) -> np.ndarray:
-    """Historical participation factor ``count_i / rounds`` clipped to ``[0, 1]``.
+def participation_ratio(
+    selected_counts: Sequence[float] | np.ndarray, rounds_elapsed: int, expected_rate: float = 1.0
+) -> np.ndarray:
+    """Historical participation factor relative to the expected selection rate.
 
+    ``count_i / (rounds * expected_rate)`` clipped to ``[0, 1]``: a vehicle that
+    has been available as often as an average vehicle scores 1. Normalising by
+    the expected rate matters when only a fraction of the fleet is selected per
+    round; the absolute ratio ``count_i / rounds`` would otherwise penalise every
+    vehicle and, with trust-based selection, create a feedback loop in which
+    unselected vehicles lose trust and are selected even less often.
     Before the first round (``rounds_elapsed == 0``) every vehicle gets 0.5
     (neutral prior).
     """
     c = np.asarray(selected_counts, dtype=np.float64)
     if rounds_elapsed <= 0:
         return np.full_like(c, 0.5)
-    return np.clip(c / float(rounds_elapsed), 0.0, 1.0)
+    rate = max(float(expected_rate), 1e-9)
+    return np.clip(c / (float(rounds_elapsed) * rate), 0.0, 1.0)

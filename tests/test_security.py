@@ -52,10 +52,32 @@ def test_trust_asymmetric_drop_faster_than_rise():
     assert drop > rise > 0
 
 
+def test_single_bad_round_does_not_exclude_honest_vehicle():
+    te = _evaluator()
+    honest = dict(forwarding=0.9, reliability=0.9, mobility=0.7, participation=1.0)
+    for _ in range(3):
+        te.update(0, model_quality=1.0, **honest)
+    before = te.score(0)
+    te.update(0, model_quality=0.0, **honest)  # one atypical non-IID update
+    assert te.score(0) > SecurityConfig().trust_threshold
+    assert before - te.score(0) < 0.15
+
+
+def test_participation_ratio_relative_to_expected_rate():
+    from trustfed.security.trust import participation_ratio
+
+    counts = np.array([3, 6, 0])
+    np.testing.assert_allclose(participation_ratio(counts, 10, 0.3), [1.0, 1.0, 0.0])
+    np.testing.assert_allclose(participation_ratio(counts, 10), [0.3, 0.6, 0.0])
+
+
 def test_trust_quality_gate_and_penalise_and_factors():
     te = _evaluator()
     # perfect networking but adversarial updates cannot keep trust above threshold
-    for _ in range(5):
+    for _ in range(4):
+        te.update(0, forwarding=1, model_quality=0.0, reliability=1, mobility=1, participation=1)
+    assert te.score(0) < SecurityConfig().trust_threshold
+    for _ in range(2):
         te.update(0, forwarding=1, model_quality=0.0, reliability=1, mobility=1, participation=1)
     assert te.score(0) < 0.1
     te.penalise(2, 0.2)
