@@ -125,7 +125,7 @@ class CompressionConfig:
     quant_bits: int = 8
     error_feedback: bool = True
     adaptive_freq: bool = False
-    adaptive_threshold: float = 0.05
+    adaptive_threshold: float = 0.5
 
 
 @dataclass

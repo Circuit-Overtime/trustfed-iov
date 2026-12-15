@@ -133,45 +133,60 @@ class Compressor:
 
 
 class AdaptiveFrequency:
-    """Skip uploads that carry little new information over a poor channel.
+    """Lazily skip uploads that carry little information (LAG-style).
 
-    A vehicle skips when
+    Inspired by lazily aggregated gradients (LAG, Chen et al., NeurIPS 2018) and
+    communication-mitigated FL (CMFL, Wang et al., ICDCS 2019): an update is only
+    worth a transmission if it is large compared with what the fleet typically
+    sends. With :math:`\\bar n` an exponential moving average of the update norms
+    seen so far (fleet-wide), the norm ratio is
+    :math:`\\rho = \\lVert\\Delta_t\\rVert / \\bar n` and the vehicle skips when
 
-    .. math:: \\frac{\\lVert\\Delta_t - \\Delta_{last}\\rVert}{\\lVert\\Delta_{last}\\rVert} < \\text{threshold}
-              \\quad\\text{and}\\quad \\mathrm{SNR} < \\text{snr\\_poor},
+    * :math:`\\rho < \\text{threshold}` (uninformative update), or
+    * the channel is poor (:math:`\\mathrm{SNR} < \\text{snr\\_poor}`) and
+      :math:`\\rho < 1` (a below-average update is not worth an expensive,
+      failure-prone transmission),
 
-    but never more than ``max_skips`` consecutive times (staleness bound).
+    but never more than ``max_skips`` consecutive times (staleness bound), so
+    every vehicle still contributes regularly.
 
     Parameters
     ----------
     threshold:
-        Relative-change threshold (``CompressionConfig.adaptive_threshold``).
+        Norm-ratio threshold (``CompressionConfig.adaptive_threshold``).
     snr_poor:
-        SNR (dB) below which the channel is considered poor.
+        SNR (dB) below which the channel is considered poor; the default is
+        roughly the median V2I SNR of the default simulation.
     max_skips:
         Maximum number of consecutive skipped uploads per vehicle.
+    momentum:
+        Memory of the running mean norm.
     """
 
-    def __init__(self, threshold: float, snr_poor: float = 15.0, max_skips: int = 3) -> None:
+    def __init__(
+        self, threshold: float, snr_poor: float = 5.0, max_skips: int = 2, momentum: float = 0.9
+    ) -> None:
         self.threshold = float(threshold)
         self.snr_poor = float(snr_poor)
         self.max_skips = int(max_skips)
-        self._last: dict[int, torch.Tensor] = {}
+        self.momentum = float(momentum)
+        self.mean_norm: float | None = None
         self._skips: dict[int, int] = {}
         self.skipped = 0
         self.sent = 0
 
     def should_send(self, vid: int, delta: torch.Tensor, snr_db: float) -> bool:
         """Decide whether ``vid`` uploads ``delta`` this round (records the decision)."""
-        d = delta.detach().reshape(-1).to(torch.float32)
-        last = self._last.get(vid)
-        if last is not None and last.numel() == d.numel():
-            rel = float((d - last).norm() / (last.norm() + 1e-12))
-            if rel < self.threshold and snr_db < self.snr_poor and self._skips.get(vid, 0) < self.max_skips:
-                self._skips[vid] = self._skips.get(vid, 0) + 1
-                self.skipped += 1
-                return False
-        self._last[vid] = d.clone()
+        norm = float(delta.detach().reshape(-1).to(torch.float32).norm())
+        if self.mean_norm is None:
+            self.mean_norm = norm
+        ratio = norm / (self.mean_norm + 1e-12)
+        self.mean_norm = self.momentum * self.mean_norm + (1.0 - self.momentum) * norm
+        lazy = ratio < self.threshold or (snr_db < self.snr_poor and ratio < 1.0)
+        if lazy and self._skips.get(vid, 0) < self.max_skips:
+            self._skips[vid] = self._skips.get(vid, 0) + 1
+            self.skipped += 1
+            return False
         self._skips[vid] = 0
         self.sent += 1
         return True

@@ -177,13 +177,15 @@ def test_quantisation_unbiased():
 
 
 def test_adaptive_frequency():
-    af = AdaptiveFrequency(threshold=0.05, snr_poor=15.0, max_skips=2)
-    d = _delta()
-    assert af.should_send(0, d, snr_db=5.0)  # first upload always sent
-    assert not af.should_send(0, d * 1.01, snr_db=5.0)  # little change + poor channel
-    assert af.should_send(0, d * 1.01, snr_db=25.0) is True  # good channel -> send
-    assert af.should_send(0, -d, snr_db=5.0)  # big change -> send
-    assert not af.should_send(0, -d, snr_db=5.0)
-    assert not af.should_send(0, -d, snr_db=5.0)
-    assert af.should_send(0, -d, snr_db=5.0)  # staleness bound reached
-    assert af.skipped == 3 and af.sent == 4
+    af = AdaptiveFrequency(threshold=0.5, snr_poor=5.0, max_skips=2)
+    d = torch.ones(100)
+    assert af.should_send(0, d, snr_db=20.0)  # first upload always sent
+    assert not af.should_send(1, 0.1 * d, snr_db=20.0)  # tiny update -> skip
+    assert af.should_send(1, 2 * d, snr_db=2.0)  # large update is worth a poor link
+    assert not af.should_send(2, 0.8 * d, snr_db=2.0)  # below average + poor channel
+    assert af.should_send(2, 0.8 * d, snr_db=20.0)  # same update, good channel -> send
+    # staleness bound: at most max_skips consecutive skips
+    assert not af.should_send(3, 0.01 * d, snr_db=20.0)
+    assert not af.should_send(3, 0.01 * d, snr_db=20.0)
+    assert af.should_send(3, 0.01 * d, snr_db=20.0)
+    assert af.skipped == 4 and af.sent == 4
