@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+results/
+!results/.gitkeep
+*.log
+.DS_Store
+.vscode/
+.idea/
+# the handwritten design notes are kept out of the public repo
+VANET_7_SEM_JISU.pdf
