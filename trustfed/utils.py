@@ -37,10 +37,7 @@ def set_flat_params(model: nn.Module, flat: torch.Tensor) -> None:
 
 def get_flat_grads(model: nn.Module) -> torch.Tensor:
     return torch.cat(
-        [
-            (p.grad if p.grad is not None else torch.zeros_like(p)).reshape(-1)
-            for p in model.parameters()
-        ]
+        [(p.grad if p.grad is not None else torch.zeros_like(p)).reshape(-1) for p in model.parameters()]
     )
 
 

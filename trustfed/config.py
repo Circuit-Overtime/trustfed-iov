@@ -146,7 +146,7 @@ class Config:
         return dataclasses.asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict[str, Any] | None) -> "Config":
+    def from_dict(cls, d: dict[str, Any] | None) -> Config:
         d = dict(d or {})
         sub = {
             "sim": SimConfig,
@@ -167,7 +167,7 @@ class Config:
         return cls(**kwargs)
 
     @classmethod
-    def load(cls, path: str | Path) -> "Config":
+    def load(cls, path: str | Path) -> Config:
         with open(path) as fh:
             return cls.from_dict(yaml.safe_load(fh))
 
@@ -176,7 +176,7 @@ class Config:
         with open(path, "w") as fh:
             yaml.safe_dump(self.to_dict(), fh, sort_keys=False)
 
-    def override(self, dotted: dict[str, Any]) -> "Config":
+    def override(self, dotted: dict[str, Any]) -> Config:
         """Return a copy with ``{"fl.rounds": 5, ...}`` style overrides applied."""
         d = self.to_dict()
         for key, value in dotted.items():
