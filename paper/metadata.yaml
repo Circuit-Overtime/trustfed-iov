@@ -26,10 +26,10 @@ members:
     jisu_id: "JISU/2023/1158"
   - name: "Vivek Yadav"
     roll: "23CS2011142"
-    jisu_id: "TODO"
+    jisu_id: "JISU/2023/0632"
   - name: "Shinjan Kundu"
     roll: "23CS2011106"
-    jisu_id: "TODO"
+    jisu_id: "JISU/2023/1612"
 
 supervisor:
   name: "Dr. Bidisha Bhabani"
