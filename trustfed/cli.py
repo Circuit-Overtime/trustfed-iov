@@ -19,29 +19,14 @@ from typing import Any
 
 import yaml
 
-from trustfed.config import Config
+from trustfed.config import Config, load_config_dict
 from trustfed.utils import get_logger
 
 log = get_logger("trustfed.cli")
 
 
 # --------------------------------------------------------------------------- config helpers
-def _deep_merge(a: dict, b: dict) -> dict:
-    out = dict(a)
-    for k, v in b.items():
-        out[k] = _deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
-    return out
-
-
-def load_config_dict(path: str | Path) -> dict[str, Any]:
-    """Load a YAML config, resolving an optional ``base: other.yaml`` (relative path)."""
-    path = Path(path)
-    with open(path) as fh:
-        d = yaml.safe_load(fh) or {}
-    base = d.pop("base", None)
-    if base:
-        d = _deep_merge(load_config_dict(path.parent / base), d)
-    return d
+__all__ = ["compare_configs", "load_config", "load_config_dict", "main", "parse_sets", "write_comparison"]
 
 
 def parse_sets(items: list[str] | None) -> dict[str, Any]:

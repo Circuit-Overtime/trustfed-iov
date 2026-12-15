@@ -2,7 +2,7 @@
 base: default.yaml
 name: baseline_fedavg
 sim:
-  predictor: none
+  predictor: "off"  # non-mobility-aware baseline (no predictor, stability = 1)
 security:
   selection: random
   aggregation: fedavg

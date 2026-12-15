@@ -9,7 +9,12 @@ attention model:
 * ``"gru"`` – gated recurrent unit (Cho et al., 2014),
 * ``"lstm"`` – long short-term memory (Hochreiter & Schmidhuber, 1997),
 * ``"transformer"`` – a one-layer Transformer encoder (Vaswani et al., 2017),
-* ``"none"`` – the classical **constant-velocity (CV)** extrapolation baseline.
+* ``"cv"`` – the classical **constant-velocity (CV)** extrapolation baseline
+  (``"none"`` is accepted as a legacy alias of ``"cv"`` here).
+
+Experiment configs select this with ``sim.predictor`` in ``gru | lstm |
+transformer | cv``; ``sim.predictor: off`` disables mobility awareness
+altogether (no predictor is built, every covered vehicle gets stability 1).
 
 The networks use *direct multi-step* forecasting: from the encoded history they
 output all ``train_horizon`` future offsets at once, expressed as a residual
@@ -30,7 +35,8 @@ import numpy as np
 import torch
 from torch import nn
 
-KINDS = ("gru", "lstm", "transformer", "none")
+KINDS = ("gru", "lstm", "transformer", "cv")
+_ALIASES = {"none": "cv"}
 N_FEATURES = 6  # x, y, vx, vy (normalised) + offset to the last position
 
 
@@ -72,7 +78,8 @@ class MobilityPredictor:
     Parameters
     ----------
     kind:
-        ``"gru"``, ``"lstm"``, ``"transformer"`` or ``"none"`` (constant velocity).
+        ``"gru"``, ``"lstm"``, ``"transformer"`` or ``"cv"`` (constant velocity;
+        ``"none"`` is a legacy alias).
     history:
         Number of past observations fed to the model.
     hidden:
@@ -95,6 +102,7 @@ class MobilityPredictor:
         train_horizon: int = 10,
         area_size: float | None = None,
     ):
+        kind = _ALIASES.get(kind, kind)
         if kind not in KINDS:
             raise ValueError(f"unknown predictor kind {kind!r}; choose from {KINDS}")
         self.kind = kind
@@ -170,7 +178,7 @@ class MobilityPredictor:
             self.area_size = float(max(np.abs(traj[..., :2]).max(), 1.0))
         self.vel_scale = float(max(np.abs(traj[..., 2:4]).max(), 1e-3))
         cv = self._cv(hist, self.train_horizon)
-        if self.kind == "none":
+        if self.kind == "cv":
             self.fitted = True
             return float(((cv - fut) ** 2).mean())
 
@@ -204,7 +212,7 @@ class MobilityPredictor:
         hist = self._pad(history)
         horizon = int(horizon)
         cv = self._cv(hist, horizon)
-        if self.kind == "none" or not self.fitted or self.model is None:
+        if self.kind == "cv" or not self.fitted or self.model is None:
             return cv
         h = self.train_horizon
         with torch.no_grad():

@@ -39,7 +39,8 @@ selection:
     trust: {security.selection: trust}
     energy: {security.selection: energy}
     trust_energy: {security.selection: trust_energy}
-    trust_energy_no_predictor: {security.selection: trust_energy, sim.predictor: none}
+    trust_energy_cv: {security.selection: trust_energy, sim.predictor: cv}
+    trust_energy_no_predictor: {security.selection: trust_energy, sim.predictor: "off"}
 hierarchy:
   base: default.yaml
   variants:

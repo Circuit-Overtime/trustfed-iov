@@ -255,10 +255,12 @@ class Experiment:
         # ---- mobility prediction (warm-up trajectory)
         self.horizon = max(1, int(round(cfg.sim.round_duration / cfg.sim.dt)))
         self.predictor = None
-        if cfg.sim.predictor != "none":
+        # the warm-up drive is the same for every configuration, so runs with and without
+        # mobility awareness start from identical network states
+        self.net.advance(60.0)
+        if cfg.sim.predictor != "off":
             from trustfed.sim.predictor import MobilityPredictor
 
-            self.net.advance(60.0)
             self.predictor = MobilityPredictor(
                 kind=cfg.sim.predictor,
                 history=cfg.sim.predictor_history,

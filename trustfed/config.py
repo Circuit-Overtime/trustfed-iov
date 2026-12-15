@@ -14,6 +14,9 @@ from typing import Any
 
 import yaml
 
+#: Allowed values of ``sim.predictor`` (``"none"`` is normalised to ``"off"``).
+PREDICTOR_CHOICES = ("gru", "lstm", "transformer", "cv", "off")
+
 
 @dataclass
 class SimConfig:
@@ -35,16 +38,32 @@ class SimConfig:
     noise_dbm: float = -95.0
     path_loss_exp: float = 2.7
     packet_size_bytes: int = 1500
+    # Shannon capacity is capped at the highest PHY rate of a 10 MHz IEEE 802.11p /
+    # C-V2X channel (64-QAM 3/4 = 27 Mbit/s).
+    max_rate_bps: float = 27e6
     # energy
-    battery_capacity_j: float = 5000.0
-    battery_init_min: float = 0.3  # fraction
+    battery_capacity_j: float = 3000.0  # dedicated OBU/compute battery (J)
+    battery_init_min: float = 0.05  # fraction; some vehicles join nearly empty
     battery_init_max: float = 1.0
     cpu_freq_min_ghz: float = 1.0
     cpu_freq_max_ghz: float = 3.0
     min_battery: float = 0.15  # vehicles below this never participate
     # mobility prediction
-    predictor: str = "gru"  # gru | lstm | transformer | none
+    # gru | lstm | transformer: learned trajectory predictor;
+    # cv: constant-velocity extrapolation (MobilityPredictor(kind="none"));
+    # off: no mobility awareness (stability = 1 for every covered vehicle).
+    # "none" is accepted as a deprecated alias of "off".
+    predictor: str = "gru"
     predictor_history: int = 5
+
+    def __post_init__(self) -> None:
+        # YAML 1.1 parses a bare ``off`` as False (and ``none`` may arrive as None)
+        kind = "off" if self.predictor in (False, None) else str(self.predictor).lower()
+        if kind == "none":
+            kind = "off"
+        if kind not in PREDICTOR_CHOICES:
+            raise ValueError(f"sim.predictor must be one of {PREDICTOR_CHOICES}, got {self.predictor!r}")
+        self.predictor = kind
 
 
 @dataclass
@@ -168,8 +187,8 @@ class Config:
 
     @classmethod
     def load(cls, path: str | Path) -> Config:
-        with open(path) as fh:
-            return cls.from_dict(yaml.safe_load(fh))
+        """Load a YAML config, resolving ``base:`` includes (see :func:`load_config_dict`)."""
+        return cls.from_dict(load_config_dict(path))
 
     def save(self, path: str | Path) -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -188,6 +207,31 @@ class Config:
                 raise KeyError(f"unknown config key: {key}")
             node[parts[-1]] = value
         return Config.from_dict(d)
+
+
+def deep_merge(a: dict, b: dict) -> dict:
+    """Recursively merge ``b`` into a copy of ``a`` (values of ``b`` win)."""
+    out = dict(a)
+    for k, v in b.items():
+        out[k] = deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def load_config_dict(path: str | Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
+    """Load a YAML config as a dict, resolving an optional ``base: other.yaml``.
+
+    ``base`` is a path relative to the including file; the including file is
+    deep-merged on top of its base, and bases may themselves have a base.
+    """
+    path = Path(path).resolve()
+    if path in _seen:
+        raise ValueError(f"circular config base: {' -> '.join(map(str, (*_seen, path)))}")
+    with open(path) as fh:
+        d = yaml.safe_load(fh) or {}
+    base = d.pop("base", None)
+    if base:
+        d = deep_merge(load_config_dict(path.parent / base, (*_seen, path)), d)
+    return d
 
 
 def _build(klass, values: dict[str, Any]):

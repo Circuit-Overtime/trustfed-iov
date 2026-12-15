@@ -1,4 +1,5 @@
-# Tiny end-to-end run used by CI (must finish in well under 30 s on CPU).
+# Tiny clean end-to-end run used by CI (must finish in well under 30 s on CPU).
+# CI runs it a second time with --set security.attack=sign_flip for the attacked smoke test.
 name: smoke
 seed: 0
 sim:
@@ -15,5 +16,5 @@ fl:
   model: mlp
   clients_per_round: 0.6
 security:
-  attack: label_flip
-  malicious_frac: 0.25
+  attack: none
+  malicious_frac: 0.0
