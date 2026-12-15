@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "TrustFed-IoV: A Secure, Trust- and Energy-Aware Hierarchical Federated Learning Framework for the Internet of Vehicles"
+version: 0.1.0
+date-released: "2026-12-17"
+license: MIT
+repository-code: "https://github.com/Circuit-Overtime/trustfed-iov"
+authors:
+  - given-names: Circuit-Overtime
+    alias: Circuit-Overtime
+keywords:
+  - federated learning
+  - vehicular ad hoc networks
+  - internet of vehicles
+  - trust management
+  - energy-aware client selection
+  - secure aggregation
+  - differential privacy

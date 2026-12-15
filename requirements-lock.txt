@@ -1,0 +1,12 @@
+# Exact versions of the core dependencies used to produce the reported results
+# (Python 3.12.13, Linux x86_64), taken from `uv pip freeze` of the project venv.
+#
+# torch is the CPU-only build; install it from the PyTorch CPU index:
+#   pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
+#   pip install -e . --no-deps
+torch==2.15.0+cpu
+numpy==2.5.5
+scikit-learn==1.10.0
+xgboost==3.4.1
+matplotlib==3.11.2
+pyyaml==6.0.5
