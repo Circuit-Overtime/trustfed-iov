@@ -21,10 +21,15 @@ privacy:
   variants:
     no_privacy: {}
     secure_agg: {privacy.secure_agg: true}
-    dp_sigma0.05: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.05}
-    dp_sigma0.1: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.1}
-    dp_sigma0.3: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.3}
-    dp_sigma0.1_secure_agg: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.1, privacy.secure_agg: true}
+    # local DP (no secure aggregation): every vehicle adds the full sigma*C
+    ldp_sigma0.05: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.05}
+    ldp_sigma0.1: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.1}
+    ldp_sigma0.3: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.3}
+    # distributed DP with secure aggregation: sigma*C/sqrt(3) per vehicle
+    sa_dp_sigma0.1: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.1, privacy.secure_agg: true}
+    sa_dp_sigma0.3: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.3, privacy.secure_agg: true}
+    sa_dp_sigma0.5: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 0.5, privacy.secure_agg: true}
+    sa_dp_sigma1.0: {privacy.dp: true, privacy.dp_clip: 0.5, privacy.dp_noise: 1.0, privacy.secure_agg: true}
 models:
   base: default.yaml
   variants:
