@@ -43,6 +43,38 @@ trimmed mean) cannot run on masked data, so under secure aggregation they fall
 back to sample-weighted averaging (with a warning); Krum is run on the sketches.
 Masked vectors are dense field elements, so phase-2 uploads are charged at
 32 bit/coordinate regardless of the compression setting.
+
+Every masking group has at least ``MIN_SECURE_GROUP`` (3) members and is only
+unmasked if at least that many survive phase 2, so the edge never learns a
+single vehicle's update from a group sum. Groups that would be smaller are
+merged; if the edge accepted fewer than three vehicles in total, the round is
+skipped for that region.
+
+Differential privacy with secure aggregation (distributed DP)
+------------------------------------------------------------
+With ``privacy.dp`` the weights become a binary trust *gate* (uniform weights
+over the accepted vehicles) and the norm-bounding factor is 1 (DP clipping
+already bounds every update). Each vehicle adds Gaussian noise with standard
+deviation ``sigma * C / sqrt(MIN_SECURE_GROUP)``, so every group sum the edge can
+observe (>= MIN_SECURE_GROUP survivors) carries noise of at least ``sigma * C``
+for a sensitivity of ``C``: the released sums satisfy the Gaussian mechanism
+with multiplier ``sigma`` for every participant. Without secure aggregation each
+vehicle adds the full ``sigma * C`` (local DP), so the guarantee also holds for
+robust rules that inspect individual updates.
+
+Algorithm-specific statistics
+-----------------------------
+* FedNova: each vehicle's update is normalised by its effective local steps
+  ``a_i`` *before* the regional sum, ``delta_e = A_e * sum_i w_i delta_i / a_i``
+  with ``A_e = sum_i w_i a_i``, so the cloud's FedNova rule over edges equals the
+  flat client-level rule for sample weights.
+* FedDyn: the edge reports ``delta_sum`` (sum of the accepted vehicles' deltas)
+  so the server state follows ``h -= alpha / N * sum_{i in P} delta_i``. Under
+  secure aggregation individual deltas are hidden and ``delta_sum`` is
+  approximated by ``|P_e| * delta_e`` (exact for uniform weights, i.e. with DP).
+* SCAFFOLD: control-variate deltas of accepted vehicles are summed and scaled so
+  that ``c += (1/N) * sum_i c_delta_i``. They are sent in plaintext, so SCAFFOLD
+  is not covered by the DP / secure-aggregation guarantees (a warning is logged).
 """
 
 from __future__ import annotations
@@ -60,6 +92,7 @@ from trustfed.types import ClientUpdate, TxResult
 from trustfed.utils import get_logger
 
 SKETCH_DIM = 128
+MIN_SECURE_GROUP = 3
 COHORT_FRACTION = 0.5
 WEIGHTED_METHODS = ("fedavg", "trust_weighted")
 
@@ -146,24 +179,26 @@ class RSUNode:
         uplink: Uplink,
         threshold_frac: float,
         seed: int,
-    ) -> tuple[torch.Tensor | None, list[int], list[TxResult]]:
-        """Run masking for ``vids``; return (sum of survivors, survivors, tx results).
+    ) -> tuple[torch.Tensor | None, list[int], list[TxResult], list[int]]:
+        """Run masking for ``vids``.
 
+        Returns ``(sum of survivors, survivors, tx results, failed vids)``.
         ``vectors[vid]`` must already be pre-weighted. Vehicles whose masked
         upload fails are treated as dropouts and their masks are removed via the
-        Shamir shares. If fewer than the threshold survive the group's sum is
-        unrecoverable and ``None`` is returned.
+        Shamir shares. If fewer than ``max(threshold, MIN_SECURE_GROUP)`` survive,
+        the group's sum is not released and ``None`` is returned. Masking runs in
+        float64 so that the masks cancel to float32 precision.
         """
         from trustfed.security.privacy import SecureAggregator
 
         dim = next(iter(vectors.values())).numel()
-        t = max(1, math.ceil(threshold_frac * len(vids)))
+        t = max(MIN_SECURE_GROUP, math.ceil(threshold_frac * len(vids)))
         agg = SecureAggregator(list(vids), dim, t, seed)
         masked: dict[int, torch.Tensor] = {}
         dropped: list[int] = []
         txs: list[TxResult] = []
         for vid in vids:
-            m = agg.mask(vid, vectors[vid])
+            m = agg.mask(vid, vectors[vid].to(torch.float64))
             tx = uplink(vid, 4 * dim)
             txs.append(tx)
             if tx.success:
@@ -171,9 +206,9 @@ class RSUNode:
             else:
                 dropped.append(vid)
         if len(masked) < t or not masked:
-            return None, [], txs
-        total = agg.unmask_sum(masked, dropped)
-        return total, list(masked.keys()), txs
+            return None, [], txs, dropped
+        total = agg.unmask_sum(masked, dropped).to(torch.float32)
+        return total, list(masked.keys()), txs, dropped
 
 
 # --------------------------------------------------------------------------- edge
@@ -219,7 +254,20 @@ class EdgeServer:
         w = w * (quality > 1e-3)
         if w.sum() <= 0:  # nothing trustworthy -> the region keeps its current model
             return np.zeros(len(contribs)), method
+        if secure and self.cfg.privacy.dp:
+            w = (w > 0).astype(float)  # distributed DP: trust acts as a binary gate
         return w / w.sum(), method
+
+    def _combine(self, deltas: torch.Tensor, w: np.ndarray, contribs: list[Contribution]) -> torch.Tensor:
+        """Weighted regional sum; FedNova normalises each delta by its ``a_i`` first."""
+        wt = torch.as_tensor(w, dtype=torch.float32)
+        if self.cfg.fl.algorithm != "fednova":
+            return (wt[:, None] * deltas).sum(0)
+        a = torch.tensor(
+            [float(c.update.extra.get("a", c.update.num_steps)) for c in contribs], dtype=torch.float32
+        ).clamp_min(1e-12)
+        a_eff = float((wt * a).sum() / wt.sum().clamp_min(1e-12))
+        return a_eff * (wt[:, None] * deltas / a[:, None]).sum(0)
 
     # ............................................................ main entry
     def aggregate(
@@ -308,7 +356,7 @@ class EdgeServer:
                     bounded = deltas * torch.as_tensor(scale, dtype=torch.float32)[:, None]
                 else:
                     bounded = deltas
-                agg = (torch.as_tensor(w, dtype=torch.float32)[:, None] * bounded).sum(0)
+                agg = self._combine(bounded, w, contribs)
                 res.updates = []
                 for c, b in zip(contribs, bounded):
                     u = c.update
@@ -340,7 +388,7 @@ class EdgeServer:
             if method == "krum":
                 from trustfed.security.aggregation import krum
 
-                f = int(round(cfg.security.malicious_frac * len(contribs)))
+                f = int(np.floor(cfg.security.trim_ratio * len(contribs)))
                 _, chosen = krum(view, f, multi=max(1, len(contribs) - f))
                 w = np.zeros(len(contribs))
                 w[np.asarray(chosen, dtype=int)] = 1.0
@@ -350,7 +398,7 @@ class EdgeServer:
                 w, used = self._weights(contribs, quality, secure=True)
                 if w.sum() <= 0:
                     return res
-                if used != "trust_weighted":
+                if used != "trust_weighted" or cfg.privacy.dp:
                     scale = np.ones(len(contribs))
             # phase 2: each vehicle uploads mask(w_i * s_i * delta_i) to its RSU
             groups: dict[int, list[int]] = {}
@@ -362,47 +410,75 @@ class EdgeServer:
             merged: dict[int, list[int]] = {}
             small: list[int] = []
             for rid, vids in groups.items():
-                if len(vids) >= 3:
+                if len(vids) >= MIN_SECURE_GROUP:
                     merged[rid] = vids
                 else:
                     small.extend(vids)
             if small:
-                merged.setdefault(-1, []).extend(small)
+                if len(small) >= MIN_SECURE_GROUP:
+                    merged[-1] = small
+                elif merged:  # too few stragglers for their own group: join the smallest group
+                    target = min(merged, key=lambda k: len(merged[k]))
+                    merged[target] = merged[target] + small
+                else:  # fewer than MIN_SECURE_GROUP accepted vehicles: nothing can be released
+                    return res
+            nova = cfg.fl.algorithm == "fednova"
+            a_all = np.array([float(c.update.extra.get("a", c.update.num_steps)) for c in contribs])
             total = torch.zeros(dim)
             survivors: list[int] = []
             for rid, vids in merged.items():
-                vecs = {v: deltas[idx[v]] * float(w[idx[v]] * scale[idx[v]]) for v in vids}
+                vecs = {
+                    v: deltas[idx[v]]
+                    * float(w[idx[v]] * scale[idx[v]] / (max(a_all[idx[v]], 1e-12) if nova else 1.0))
+                    for v in vids
+                }
                 rsu = self._rsu(rid)
                 seed = cfg.seed * 100003 + round_idx * 1009 + self.edge_id * 101 + rid + 1
-                s, ok, txs = rsu.secure_sum(vids, vecs, uplink, cfg.privacy.shamir_threshold, seed)
+                s, ok, txs, failed = rsu.secure_sum(vids, vecs, uplink, cfg.privacy.shamir_threshold, seed)
                 if tx_log is not None:
                     tx_log.extend(txs)
+                for vid in failed:  # only the vehicle whose own upload failed is penalised
+                    self.trust.penalise(vid, 0.05)
                 if s is not None:
                     total += s
                     survivors.extend(ok)
             if not survivors:
                 return res
-            for vid in set(idx) - set(survivors):
-                if w[idx[vid]] > 0:
-                    self.trust.penalise(vid, 0.05)
             mass = float(sum(w[idx[v]] for v in survivors))
             res.delta = total / max(mass, 1e-12)
+            if nova:
+                res.delta = res.delta * float(sum(w[idx[v]] * a_all[idx[v]] for v in survivors) / mass)
             res.received = survivors
             surv = [contribs[idx[v]] for v in survivors]
             surv_w = np.array([w[idx[v]] for v in survivors]) / max(mass, 1e-12)
 
         res.weights = {c.vid: float(x) for c, x in zip(surv, surv_w)}
-        sidx = [contribs.index(c) for c in surv]
+        # statistics only over *accepted* updates (weight > 0): rejected attackers and
+        # over-claiming free riders must not inflate the region's cloud weight or
+        # leak into the FedDyn / SCAFFOLD server state
+        acc = [(c, float(x)) for c, x in zip(surv, surv_w) if x > 0]
+        if not acc:
+            res.delta = None
+            return res
+        acc_c = [c for c, _ in acc]
+        acc_w = np.array([x for _, x in acc])
+        sidx = [contribs.index(c) for c in acc_c]
         res.num_samples = int(n[sidx].sum())
-        res.num_steps = float(np.average(steps[sidx], weights=np.maximum(surv_w, 1e-12)))
-        # FedNova: effective local steps of the regional update
-        a = np.array([float(c.update.extra.get("a", c.update.num_steps)) for c in surv])
-        res.extra["a"] = float(np.average(a, weights=np.maximum(surv_w, 1e-12)))
-        # SCAFFOLD: the server does c += (|S|/N) * mean(c_delta) over the updates it
+        res.num_steps = float(np.average(steps[sidx], weights=acc_w))
+        # FedNova: effective local steps of the regional update, A_e = sum_i w_i a_i
+        a = np.array([float(c.update.extra.get("a", c.update.num_steps)) for c in acc_c])
+        res.extra["a"] = float(np.average(a, weights=acc_w))
+        # FedDyn: sum of the accepted deltas (approximated under secure aggregation)
+        if secure:
+            res.extra["delta_sum"] = res.delta * float(len(acc_c))
+        else:
+            res.extra["delta_sum"] = torch.stack([c.update.delta.float() for c in acc_c]).sum(0)
+        res.extra["n_accepted"] = len(acc_c)
+        # SCAFFOLD: the server does c += (1/N_agg) * sum(c_delta) over the updates it
         # receives. Scaling the region's *sum* of control deltas by N_agg / V (N_agg =
         # aggregation points known to the server) makes this equal to the exact
         # client-level rule c += (1/V) * sum_i c_delta_i.
-        cds = [c.update.extra["c_delta"] for c in surv if "c_delta" in c.update.extra]
+        cds = [c.update.extra["c_delta"] for c in acc_c if "c_delta" in c.update.extra]
         if cds:
             res.extra["c_delta"] = torch.stack(cds).sum(0) * self.c_scale
         return res
