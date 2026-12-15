@@ -1,0 +1,37 @@
+\chapter{Objective}\label{ch:objective}
+
+The overall aim of this project is to design, implement and evaluate a federated learning framework that lets vehicles train a shared model collaboratively while remaining robust to malicious participants, protecting the privacy of their data and respecting the communication, mobility and energy constraints of vehicular networks.
+
+\section{Primary Objectives}
+
+\begin{enumerate}
+\item \textbf{Trust-based client selection.} Assign each vehicle a dynamic trust score derived from its packet-forwarding behaviour, the quality of its model updates, the reliability of its communication, its mobility stability and its participation history, and exclude or down-weight vehicles with low trust.
+\item \textbf{Energy-aware participation.} Estimate the ability of each vehicle to take part in a round as a function of its battery level, processor frequency, mobility and channel quality, so that training does not exhaust individual vehicles and the network stays operational for longer.
+\item \textbf{Secure aggregation.} Aggregate updates with weights $w_i \propto \alpha T_i + \beta E_i + \gamma D_i$, which combine trust, energy and data quality, and limit the influence of any single update.
+\item \textbf{Privacy preservation.} Prevent the aggregators from seeing individual updates by means of secure aggregation with secret sharing, and bound the information leaked about any vehicle's data with differential privacy.
+\item \textbf{Communication efficiency.} Reduce the volume of uploaded data with gradient sparsification, quantisation and adaptive communication frequency.
+\item \textbf{Mobility awareness.} Predict how long a vehicle will remain within RSU coverage with recurrent (LSTM, GRU) or Transformer models, and use this prediction in selection and trust.
+\item \textbf{Hierarchical edge-assisted learning.} Organise training as vehicle $\rightarrow$ RSU $\rightarrow$ edge server $\rightarrow$ cloud to reduce the load on the cloud and on long-range links.
+\end{enumerate}
+
+\section{Secondary Objectives}
+
+\begin{itemize}
+\item Support several local models (multilayer perceptron, one-dimensional CNN, LSTM, Transformer, and XGBoost as a non-neural baseline) and several FL algorithms (FedAvg, FedProx, FedNova, FedDyn and SCAFFOLD).
+\item Build a reproducible simulation platform that models mobility, the wireless channel, packet delivery and battery consumption, together with a synthetic driving-behaviour dataset with non-IID partitioning.
+\item Implement representative poisoning attacks (label flipping, Gaussian noise, sign flipping, update scaling and free riding) and robust aggregation baselines (median, trimmed mean and Multi-Krum).
+\end{itemize}
+
+\section{Evaluation Objectives}
+
+The framework is evaluated with metrics in five groups:
+
+\begin{itemize}
+\item \textbf{Security:} poisoning success rate, attack resilience, detection precision and recall of malicious vehicles, and privacy leakage measured by a membership-inference attack.
+\item \textbf{Learning performance:} accuracy, precision, recall, F1-score and the number of rounds to convergence.
+\item \textbf{Communication:} communication overhead and upload and download cost.
+\item \textbf{Energy:} energy consumption and network lifetime.
+\item \textbf{Network:} round latency, packet delivery ratio and throughput.
+\end{itemize}
+
+Every experiment is repeated over several random seeds and reported as mean and standard deviation, so that the comparisons between methods are not artefacts of a single run.

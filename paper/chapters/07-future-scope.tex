@@ -1,0 +1,31 @@
+\chapter{Future Scope}\label{ch:future}
+
+The framework developed in this project can be extended in several directions.
+
+\section{Realistic Data and Mobility}
+
+The evaluation used a synthetic driving-behaviour dataset and a Manhattan-grid mobility model. A natural next step is to evaluate the framework on real driving datasets and on traces produced by established traffic simulators coupled with network simulators, which model road layouts, traffic lights and realistic radio propagation. This would show how well the relative advantages measured here carry over to realistic conditions.
+
+\section{Stronger Cryptographic Guarantees}
+
+The secure-aggregation protocol uses real-valued masks and assumes that each vehicle sketches the same update that it masks. Future work can move the masking to a finite field, add commitments or zero-knowledge proofs that bind the sketch to the masked update, and evaluate homomorphic encryption as an alternative for the edge-to-cloud stage. Protecting the SCAFFOLD control variates, which are currently sent in plaintext, is another open item.
+
+\section{Privacy at Scale}
+
+Differential privacy produced large privacy budgets in a fleet of 40 vehicles. With thousands of participants per round, the same noise level yields a much smaller budget. Studying the framework at that scale, adding privacy amplification through uniform sub-sampling alongside trust-based selection, and exploring personalised privacy budgets per vehicle are promising directions.
+
+\section{Adaptive Adversaries}
+
+The attacks studied are standard data and model poisoning attacks. Adaptive adversaries who know the trust model could try to stay just above the trust threshold, collude across vehicles or plant backdoors \cite{bagdasaryan2020backdoor}. Evaluating such attacks and hardening the trust model against them, for example with anomaly detection over update histories, would strengthen the security analysis.
+
+\section{Learned and Adaptive Parameters}
+
+The trust weights, the aggregation coefficients $\alpha$, $\beta$, $\gamma$ and the selection temperature are currently configured by hand. They could be tuned automatically, for example with reinforcement learning or Bayesian optimisation, or adapted online to the observed attack rate and network conditions.
+
+\section{Personalisation and Further Tasks}
+
+Vehicles differ in their drivers and routes. Personalised federated learning, which adapts the global model to each vehicle, could improve local accuracy. The framework can also be applied to other IoV tasks such as trajectory prediction, traffic-flow forecasting and intrusion detection in in-vehicle networks.
+
+\section{Deployment}
+
+Finally, the framework can be ported to embedded on-board units and edge hardware to measure real training time, energy use and communication latency, and to study incentive mechanisms that reward honest and reliable participation.

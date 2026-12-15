@@ -1,0 +1,56 @@
+\chapter{Introduction}\label{ch:introduction}
+
+\section{Background}
+
+The Internet of Vehicles (IoV) extends vehicular ad hoc networks (VANETs) into a large-scale system in which vehicles, road-side units (RSUs), edge servers and cloud services exchange data continuously \cite{hartenstein2008vanet}. Vehicles communicate with infrastructure (V2I) and with each other (V2V) over short-range radio standards such as DSRC and cellular V2X \cite{kenney2011dsrc}. A modern vehicle carries many sensors and produces GPS traces, speed and acceleration profiles, steering and braking patterns, camera frames and diagnostic data. Learning from this data supports applications such as driver-behaviour monitoring, collision warning, traffic prediction and predictive maintenance.
+
+The conventional approach uploads all raw data to a central server for training. In a vehicular setting this approach has three weaknesses. First, the data is personal: a location trace or a driving-style profile can identify a person. Second, the volume of raw sensor data far exceeds the capacity of the wireless links between moving vehicles and the infrastructure. Third, central collection adds latency, while many vehicular applications have to react within seconds.
+
+Federated learning (FL) addresses these weaknesses by moving training to the data \cite{mcmahan2017fedavg,kairouz2021advances}. Each participant trains a copy of a shared model on its local data and sends only the resulting model update to an aggregator, which combines the updates into a new global model. Raw data never leaves the vehicle. FL has been proposed for vehicular cyber-physical systems \cite{lu2020vcps} and for low-latency vehicular communication \cite{samarakoon2020urllc}, and hierarchical client--edge--cloud variants reduce the communication load on the cloud \cite{liu2020hierfavg}.
+
+\section{Problem Statement}
+
+Standard FL algorithms such as FedAvg assume that clients are honest, stay connected for the whole round, hold similarly distributed data and can afford the cost of training. In the IoV none of these assumptions can be taken for granted:
+
+\begin{itemize}
+\item \textbf{Malicious participants.} A compromised vehicle can poison its training data or manipulate its update, for example by flipping labels or reversing the sign of its gradient, and a few such vehicles can degrade the global model \cite{fang2020local,tolpegin2020poisoning}.
+\item \textbf{Free riders and selfish nodes.} Some vehicles submit meaningless updates to obtain the global model without contributing, or refuse to relay packets for others.
+\item \textbf{Privacy leakage.} Model updates themselves leak information about the training data, through gradient inversion \cite{zhu2019dlg} or membership inference \cite{shokri2017mia}.
+\item \textbf{Communication bottlenecks.} Full-precision model updates are large compared with the capacity and contact time of V2I links.
+\item \textbf{Mobility and topology changes.} A vehicle may leave RSU coverage before its upload completes, which wastes its energy and delays the round.
+\item \textbf{Energy constraints.} Training and transmission drain the battery of electric vehicles and on-board units, and selecting the same vehicles repeatedly shortens the lifetime of the network.
+\item \textbf{Heterogeneous data.} Each vehicle observes its own driver and routes, so the local data is not identically distributed (non-IID) \cite{hsu2019noniid}.
+\end{itemize}
+
+Existing work usually addresses one of these problems in isolation, for example a robust aggregation rule, a privacy mechanism or a compression scheme. A practical vehicular FL system needs these mechanisms to work together, and it needs an evaluation that measures their combined effect on accuracy, security, privacy, communication, energy and network performance.
+
+\section{Proposed Solution}
+
+This project designs and implements TrustFed-IoV, a secure, trust- and energy-aware hierarchical FL framework for the IoV. Its main components are:
+
+\begin{enumerate}
+\item a dynamic multi-factor trust model that combines packet forwarding, model quality, communication reliability, mobility stability and participation history;
+\item an energy-aware participation score computed from battery level, processor frequency, mobility and channel quality, together with a learned predictor of how long a vehicle will stay within RSU coverage;
+\item trust- and energy-aware client selection and trust-weighted aggregation, with update weights $w_i \propto \alpha T_i + \beta E_i + \gamma D_i$;
+\item privacy protection through secure aggregation with pairwise masking and Shamir secret sharing, and optional differential privacy;
+\item communication compression through top-$k$ sparsification, stochastic quantisation, error feedback and adaptive upload frequency;
+\item an edge-assisted hierarchy in which vehicles report to RSUs, RSUs to edge servers and edge servers to the cloud, with support for FedAvg, FedProx, FedNova, FedDyn and SCAFFOLD.
+\end{enumerate}
+
+Because no public dataset combines driving-behaviour labels with vehicle mobility and network conditions, the project also provides a simulation platform. It models vehicle mobility, the wireless channel, packet-level transfers and battery consumption, and it generates synthetic multivariate driving telemetry for a four-class driver-behaviour classification task.
+
+\section{Contributions}
+
+The main contributions of this project are:
+
+\begin{itemize}
+\item an integrated framework that combines trust management, energy- and mobility-aware participation, secure and differentially private aggregation, compression and hierarchical aggregation in one FL pipeline for the IoV;
+\item a trust model that grounds model quality in a small clean root dataset, gates the other trust factors on that quality, and reacts faster to misbehaviour than to good behaviour;
+\item a two-phase secure-aggregation protocol that lets the edge compute trust from low-dimensional sketches of the updates without seeing the updates themselves;
+\item an open-source, tested and reproducible Python implementation with continuous integration and configuration-driven experiments;
+\item a multi-seed evaluation against FedAvg, coordinate-wise median and Multi-Krum under five attack types, together with studies of FL algorithms, compression, privacy, client selection, hierarchy and local models.
+\end{itemize}
+
+\section{Organisation of the Report}
+
+Chapter~\ref{ch:objective} states the objectives of the project. Chapter~\ref{ch:literature} reviews related work on vehicular networks, federated learning, robust aggregation, trust, privacy and communication efficiency. Chapter~\ref{ch:methodology} describes the proposed framework and the simulation platform in detail. Chapter~\ref{ch:results} presents and analyses the experimental results. Chapter~\ref{ch:conclusion} concludes the report, and Chapter~\ref{ch:future} outlines directions for future work.

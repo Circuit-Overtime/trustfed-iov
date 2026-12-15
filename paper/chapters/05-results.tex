@@ -1,0 +1,237 @@
+\chapter{Result Analysis}\label{ch:results}
+
+This chapter presents the experimental evaluation of TrustFed-IoV. The framework is evaluated along seven axes: robustness against poisoning attacks, the choice of federated optimisation algorithm, communication compression, privacy protection, client selection with its effect on energy and network lifetime, the hierarchical architecture, and the local model used on the vehicles. Every number reported here is taken from the benchmark output committed with the project and is given as the mean $\pm$ standard deviation over five independent random seeds (42 to 46). Because the dataset and the vehicular network are simulated, the results are intended to support relative comparisons between methods under identical conditions, not absolute performance claims for a real deployment. Where the difference between two methods is smaller than one standard deviation, this is stated explicitly and the methods are treated as statistically indistinguishable at this sample size.
+
+\section{Experimental Setup}
+
+All experiments share one default scenario, and every variant changes only the settings named in its description. The scenario simulates 40 vehicles moving on a Manhattan street grid of 2000 m $\times$ 2000 m with a block length of 250 m and speeds between 8 and 22 m/s. Eight road-side units (RSUs) with a coverage radius of 350 m are placed at grid intersections and grouped into two edge-server regions. One global (cloud) round corresponds to 10 s of simulated time, and each run lasts 30 global rounds. In each round, half of the eligible vehicles are selected, where a vehicle is eligible when it is alive, inside RSU coverage and has at least 15\% battery remaining. Every vehicle has a dedicated 3000 J on-board compute battery whose initial charge is drawn between 5\% and 100\%, so some vehicles join the system nearly empty.
+
+The learning task is four-class driving-behaviour classification (normal, aggressive, drowsy and distracted) on a synthetic multivariate telemetry dataset of 12\,000 windows, each consisting of 12 time steps of 8 signals. Twenty percent of the data is held out as the test set, and the training data is partitioned across vehicles with a Dirichlet label skew of $\alpha = 0.5$, which produces strongly non-IID local datasets. The cloud additionally holds a clean root dataset of 200 samples, which is used only to compute the trust reference update in the manner of FLTrust \cite{cao2021fltrust}. Unless stated otherwise, the framework uses a multilayer perceptron (MLP) as local model, FedAvg as server rule, trust- and energy-aware selection with a GRU mobility predictor, trust-weighted hierarchical aggregation, and neither differential privacy nor compression.
+
+The headline metric is the mean test accuracy over the last five global rounds, abbreviated as last-5 accuracy. Averaging the final five rounds smooths the round-to-round fluctuation caused by non-IID data and partial participation. The convergence round is the first round in which test accuracy reaches 0.80; when only some seeds reach this target, the mean is computed over those seeds and the number of seeds is stated. Communication is reported as application payload in megabytes offered to the vehicle-to-RSU link, energy as the total battery energy drawn by all vehicles, and network lifetime through the number of operational vehicles (alive and above the participation battery threshold) at the end of the run. Table~\ref{tab:setup} summarises the setup.
+
+All runs were executed on a CPU-only Linux workstation (x86\_64, 16 logical cores, six experiments in parallel) with Python 3.12.13, PyTorch 2.15.0 (CPU build), NumPy 2.5.5, scikit-learn 1.10.0 and XGBoost 3.4.1. Runs with the same seed and package versions are bit-for-bit reproducible.
+
+\begin{table}[htbp]\centering\caption{Default experimental configuration shared by all benchmark suites.}\label{tab:setup}\begin{tabular}{ll}\toprule
+Parameter & Value \\ \midrule
+Vehicles / RSUs / edge servers & 40 / 8 / 2 \\
+Global rounds / round duration & 30 / 10 s \\
+Clients per round & 50\% of eligible vehicles \\
+Data partition & Dirichlet, $\alpha = 0.5$ \\
+Dataset & 12\,000 windows, 12 $\times$ 8 signals, 4 classes \\
+Local model & MLP, about 21k parameters \\
+Local training & 1 epoch, batch 32, learning rate 0.05 \\
+Selection / aggregation & trust and energy aware / trust weighted \\
+Mobility predictor & GRU \\
+Seeds & 42, 43, 44, 45, 46 \\
+Headline metric & mean test accuracy over last 5 rounds \\
+\bottomrule\end{tabular}\end{table}
+
+\section{Robustness Against Poisoning Attacks}
+
+In every attacked run, 30\% of the vehicles are malicious. Five attacks are evaluated: label flipping (training on inverted labels), sign flipping (sending the negated update scaled by a factor of 5), Gaussian noise (random updates matched to the statistics of honest updates), scaling (sending an honestly trained update multiplied by 5) and free riding (no training, near-zero noise, and a fivefold over-reported sample count). Malicious vehicles also relay only 30\% of the V2V packets they are asked to forward.
+
+TrustFed-IoV is compared with three baseline defences: sample-weighted FedAvg, the coordinate-wise median \cite{yin2018median} and Multi-Krum \cite{blanchard2017krum}. Following common practice in the literature, the baselines use random client selection and no mobility awareness, whereas TrustFed-IoV uses its full trust-, energy- and mobility-aware selection and trust-weighted aggregation. All four defences run on the same hierarchical topology.
+
+\subsection{Accuracy Under Attack}
+
+Table~\ref{tab:attack-acc} reports the last-5 accuracy of each defence under each attack. In the clean setting, all four defences reach similar accuracy: TrustFed-IoV obtains 0.771 $\pm$ 0.026 against 0.775 $\pm$ 0.040 for FedAvg, 0.755 $\pm$ 0.044 for the median and 0.776 $\pm$ 0.040 for Krum. These differences are well within one standard deviation, so the trust machinery neither helps nor measurably hurts accuracy when no attacker is present.
+
+\begin{table}[htbp]\centering\caption{Last-5 test accuracy under attack with 30 percent malicious vehicles, mean and standard deviation over five seeds.}\label{tab:attack-acc}\begin{tabular}{lcccc}\toprule
+Attack & FedAvg & Median & Krum & TrustFed-IoV \\ \midrule
+None (clean) & 0.775 $\pm$ 0.040 & 0.755 $\pm$ 0.044 & 0.776 $\pm$ 0.040 & 0.771 $\pm$ 0.026 \\
+Label flip & 0.637 $\pm$ 0.140 & 0.639 $\pm$ 0.112 & 0.683 $\pm$ 0.082 & 0.776 $\pm$ 0.018 \\
+Sign flip & 0.313 $\pm$ 0.092 & 0.314 $\pm$ 0.090 & 0.347 $\pm$ 0.131 & 0.779 $\pm$ 0.027 \\
+Gaussian noise & 0.736 $\pm$ 0.036 & 0.726 $\pm$ 0.017 & 0.753 $\pm$ 0.021 & 0.784 $\pm$ 0.020 \\
+Scaling & 0.757 $\pm$ 0.058 & 0.756 $\pm$ 0.024 & 0.784 $\pm$ 0.025 & 0.775 $\pm$ 0.038 \\
+Free rider & 0.684 $\pm$ 0.037 & 0.649 $\pm$ 0.038 & 0.737 $\pm$ 0.022 & 0.770 $\pm$ 0.009 \\
+\bottomrule\end{tabular}\end{table}
+
+The sign-flipping attack produces the clearest separation. FedAvg, the median and Krum collapse to 0.313, 0.314 and 0.347 respectively, which is only slightly better than the 0.25 expected from random guessing among four classes, whereas TrustFed-IoV retains 0.779 $\pm$ 0.027, essentially its clean accuracy. The per-round curves in Figure~\ref{fig:attack-panels} show that the baselines never recover from the attack: their accuracy stays between roughly 0.25 and 0.38 for all 30 rounds, while TrustFed-IoV follows almost the same trajectory as in the clean run. The failure of the median and Krum is notable, since both are designed to be Byzantine-robust. A plausible explanation is that both rules assume that attackers are a minority of each aggregation group. With two edge regions and about half of the eligible vehicles selected per round, each edge cohort contains only a handful of vehicles, and with 30\% attackers and random selection this minority assumption is frequently violated in individual cohorts. TrustFed-IoV, in contrast, accumulates evidence about each vehicle across rounds and compares every update with the root reference direction, so a single round in which attackers form a local majority does not corrupt the model.
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.9\textwidth]{figures/attack_panels.png}\caption{Test accuracy per global round under each attack for FedAvg, median, Krum and TrustFed-IoV with 30 percent malicious vehicles, shown as mean and standard deviation over five seeds.}\label{fig:attack-panels}\end{figure}
+
+Label flipping is the second most damaging attack for the baselines. FedAvg and the median fall to about 0.64 with very large seed-to-seed variation (standard deviations of 0.140 and 0.112), and Krum reaches 0.683 $\pm$ 0.082. TrustFed-IoV obtains 0.776 $\pm$ 0.018, and Figure~\ref{fig:attack-panels} shows that its advantage appears from round 10 onwards and persists until the end. Under free riding, TrustFed-IoV again leads with 0.770 $\pm$ 0.009 against 0.737 $\pm$ 0.022 for Krum, the strongest baseline; the gap is larger than the combined spread of the two results. Under Gaussian noise, TrustFed-IoV reaches 0.784 $\pm$ 0.020 against 0.753 $\pm$ 0.021 for Krum, a margin of about 1.5 standard deviations, so the advantage is consistent but modest.
+
+The scaling attack is the one case in which TrustFed-IoV is not the best defence: Krum reaches 0.784 $\pm$ 0.025 and TrustFed-IoV 0.775 $\pm$ 0.038. This difference is well inside one standard deviation, and all four defences remain close to their clean accuracy. The reason is that, in this implementation, the scaling attacker multiplies an honestly trained update. The direction of the update is therefore correct and the attack behaves like a larger local learning rate rather than as poison. The median-norm clipping applied by TrustFed-IoV before aggregation removes the excess magnitude, which neutralises the attack without having to identify the attacker.
+
+TrustFed-IoV under Gaussian noise and sign flipping scores marginally above its own clean run (0.784 and 0.779 against 0.771); these differences are within one standard deviation and should not be read as the attacks improving the model.
+
+\subsection{Attack Resilience and Detection}
+
+Attack resilience is defined as the last-5 accuracy under attack divided by the last-5 accuracy of the clean run that uses the same defence and the same seed, clipped to the interval from 0 to 1. A value of 1 means the attack had no measurable effect. Detection is evaluated from the final trust scores: a malicious vehicle counts as detected when its trust at the end of the run is below the exclusion threshold of 0.35. Table~\ref{tab:attack-resilience} reports both quantities, and Figure~\ref{fig:attack-resilience} visualises the resilience values.
+
+\begin{table}[htbp]\centering\caption{Attack resilience of each defence and detection precision and recall of TrustFed-IoV, mean over five seeds.}\label{tab:attack-resilience}\begin{tabular}{lccccc}\toprule
+Attack & FedAvg & Median & Krum & TrustFed-IoV & Det. P / R \\ \midrule
+Label flip & 0.82 $\pm$ 0.16 & 0.85 $\pm$ 0.17 & 0.88 $\pm$ 0.11 & 0.99 $\pm$ 0.02 & 0.93 / 0.68 \\
+Sign flip & 0.40 $\pm$ 0.11 & 0.42 $\pm$ 0.11 & 0.45 $\pm$ 0.15 & 1.00 $\pm$ 0.01 & 0.96 / 0.65 \\
+Gaussian noise & 0.95 $\pm$ 0.03 & 0.95 $\pm$ 0.04 & 0.97 $\pm$ 0.04 & 1.00 $\pm$ 0.00 & 0.91 / 0.70 \\
+Scaling & 0.96 $\pm$ 0.04 & 0.98 $\pm$ 0.03 & 0.98 $\pm$ 0.02 & 0.99 $\pm$ 0.02 & 0.00 / 0.00 \\
+Free rider & 0.88 $\pm$ 0.08 & 0.86 $\pm$ 0.05 & 0.95 $\pm$ 0.05 & 0.98 $\pm$ 0.02 & 0.91 / 0.78 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.9\textwidth]{figures/attack_resilience.png}\caption{Attack resilience, the ratio of accuracy under attack to clean accuracy with the same defence, for every attack and defence combination.}\label{fig:attack-resilience}\end{figure}
+
+TrustFed-IoV keeps between 98.3\% and 99.9\% of its clean accuracy under every attack (0.987, 0.996, 0.999, 0.987 and 0.983 for label flip, sign flip, Gaussian noise, scaling and free riding), with standard deviations of at most 0.022. The baselines lose up to 60\% of their accuracy under sign flipping and 12\% to 18\% under label flipping, and their resilience varies considerably from seed to seed. Among the baselines, Krum is the most resilient in every attack, but it never reaches the level of TrustFed-IoV.
+
+Detection is conservative. For the four attacks that change the direction or content of the update, precision is between 0.91 and 0.96, so honest vehicles are rarely excluded, while recall is between 0.65 and 0.78. In other words, roughly one third of the attackers finish the run with a trust value slightly above the threshold. This does not translate into accuracy loss, because trust-weighted aggregation assigns zero weight to any update whose direction disagrees with the root reference, regardless of whether the sender's long-term trust has already fallen below the threshold. Detection and neutralisation are therefore two separate effects, and the accuracy results show that neutralisation is the more important of the two.
+
+For the scaling attack, both precision and recall are zero: no scaling attacker is flagged. This is the expected and, arguably, correct behaviour, because the scaled updates point in the honest direction and their magnitude is clipped. The attack is neutralised without detection. The outcome would likely differ for a scaling attack applied to a poisoned direction, which is not part of this benchmark.
+
+Figure~\ref{fig:trust-evolution} explains these observations through the evolution of the mean trust of honest and malicious vehicles. Under label flipping, sign flipping, Gaussian noise and free riding, the two populations start at the same prior of about 0.5 and separate within the first few rounds. Honest trust rises to about 0.68 to 0.71 and remains stable, while malicious trust declines steadily and approaches the threshold of 0.35 at the end of the run, with free riders crossing it slightly earlier, at around round 20. The slow decline is a consequence of the asymmetric smoothing and the forgiveness mechanism, and it is the reason that recall stays below 0.8 after 30 rounds. Under the scaling attack, the malicious trust rises to about 0.6 alongside honest trust, consistent with the zero detection rate.
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.9\textwidth]{figures/trust_evolution.png}\caption{Mean trust of honest and malicious vehicles per round for each attack, with the exclusion threshold of 0.35 shown as a dashed line.}\label{fig:trust-evolution}\end{figure}
+
+A secondary effect of the attacks is visible in the network metrics. Because malicious vehicles drop 70\% of the V2V packets they should relay, the combined packet delivery ratio falls from about 0.91 to 0.93 in clean runs to about 0.80 to 0.82 in attacked runs for all defences. The V2I delivery ratio of model transfers is less affected, and it remains higher for TrustFed-IoV (0.892 to 0.906) than for the baselines (about 0.865), which most likely reflects the mobility-aware selection rather than the aggregation rule.
+
+\section{Comparison of Federated Learning Algorithms}
+
+The second experiment keeps the full TrustFed-IoV pipeline and replaces only the server-side optimisation rule. Five algorithms are compared: FedAvg, FedProx with proximal coefficient $\mu = 0.01$, FedNova, FedDyn \cite{acar2021feddyn} with $\alpha = 0.01$, and SCAFFOLD \cite{karimireddy2020scaffold}. No attack is present. Table~\ref{tab:algorithms} reports accuracy, macro F1, convergence and communication, and Figure~\ref{fig:algorithms} shows the accuracy curves.
+
+\begin{table}[htbp]\centering\caption{Comparison of federated learning algorithms within TrustFed-IoV without attackers.}\label{tab:algorithms}\begin{tabular}{lccccc}\toprule
+Algorithm & Acc (last 5) & F1 (last 5) & Rounds to 0.80 & Upload (MB) & Total (MB) \\ \midrule
+FedAvg & 0.771 $\pm$ 0.026 & 0.751 $\pm$ 0.038 & 26.0 $\pm$ 6.7 & 24.68 & 51.34 \\
+FedProx & 0.773 $\pm$ 0.028 & 0.753 $\pm$ 0.041 & 26.0 $\pm$ 6.7 & 24.65 & 51.31 \\
+FedNova & 0.784 $\pm$ 0.010 & 0.767 $\pm$ 0.017 & 25.2 $\pm$ 5.9 & 24.60 & 51.26 \\
+FedDyn & 0.809 $\pm$ 0.010 & 0.797 $\pm$ 0.013 & 13.6 $\pm$ 2.9 & 24.78 & 51.69 \\
+SCAFFOLD & 0.760 $\pm$ 0.023 & 0.727 $\pm$ 0.036 & 26 (1 of 5 seeds) & 49.43 & 76.14 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.9\textwidth]{figures/algorithms_accuracy.png}\caption{Test accuracy per global round for FedAvg, FedProx, FedNova, FedDyn and SCAFFOLD within TrustFed-IoV, mean and standard deviation over five seeds.}\label{fig:algorithms}\end{figure}
+
+FedDyn is the strongest algorithm in this scenario. It reaches the highest last-5 accuracy (0.809 $\pm$ 0.010) and F1 (0.797 $\pm$ 0.013), and it reaches the 0.80 target in 13.6 $\pm$ 2.9 rounds on average, roughly half the 25 to 26 rounds required by FedAvg, FedProx and FedNova. Its curve in Figure~\ref{fig:algorithms} lies above the others from about round 5 to round 20, after which the remaining algorithms close most of the gap. The improvement over FedAvg (0.038) is about 1.5 times the FedAvg standard deviation, and FedDyn's own spread is small, so the advantage is consistent across seeds. FedDyn's dynamic regulariser corrects the drift of local models towards their skewed local optima, which is exactly the failure mode induced by the Dirichlet partition.
+
+FedNova obtains 0.784 $\pm$ 0.010, slightly above FedAvg but within one FedAvg standard deviation; its main visible benefit is a much smaller variance across seeds. FedProx is practically identical to FedAvg (0.773 against 0.771). This is expected: with a single local epoch and $\mu = 0.01$, the proximal term has little opportunity to act. SCAFFOLD is the weakest algorithm here, with 0.760 $\pm$ 0.023 and the lowest F1, and it reached the 0.80 target in only one of the five seeds. Its curve rises more slowly than the others throughout the run. SCAFFOLD's control variates are designed for settings with many local steps, and with one local epoch and partial, trust-filtered participation the variate estimates are likely too noisy to be beneficial.
+
+All algorithms except SCAFFOLD transmit the same amount of data, about 24.7 MB of uploads and 51.3 MB of total traffic over 30 rounds. SCAFFOLD must also upload its control variates, which doubles the upload volume to 49.43 MB (2.00 times FedAvg) and raises total traffic by a factor of 1.48. In addition, SCAFFOLD's control variates are transmitted in plaintext in the current implementation, so SCAFFOLD is not covered by the secure-aggregation guarantees. In the vehicular setting, where upload bandwidth is the scarcest resource, FedDyn is therefore the preferable choice: it delivers the best accuracy and the fastest convergence at no additional communication cost.
+
+\section{Communication Compression}
+
+Compression is applied to the vehicle-to-RSU upload, which is the bottleneck in a vehicular network. Four methods are compared with the uncompressed 32-bit baseline: top-$k$ sparsification keeping 10\% of the coordinates with error feedback, 8-bit stochastic quantisation, the combination of top-$k$ and quantisation, and the combination with adaptive upload frequency, in which a vehicle skips an upload when its update has changed little. The global model is always broadcast uncompressed, so the download volume of about 27 MB is the same in every run. Table~\ref{tab:compression} lists the results, where the reduction factor is the ratio of mean uncompressed upload to mean compressed upload, and Figure~\ref{fig:compression} shows total communication.
+
+\begin{table}[htbp]\centering\caption{Effect of upload compression on traffic and accuracy.}\label{tab:compression}\begin{tabular}{lcccc}\toprule
+Method & Upload (MB) & Reduction & Total (MB) & Acc (last 5) \\ \midrule
+None (32-bit dense) & 24.68 $\pm$ 1.71 & 1.0$\times$ & 51.34 $\pm$ 3.51 & 0.771 $\pm$ 0.026 \\
+Top-k (10\%) & 4.96 $\pm$ 0.28 & 5.0$\times$ & 31.84 $\pm$ 1.70 & 0.782 $\pm$ 0.023 \\
+8-bit quantisation & 6.23 $\pm$ 0.39 & 4.0$\times$ & 33.15 $\pm$ 2.25 & 0.782 $\pm$ 0.021 \\
+Top-k + quantisation & 3.08 $\pm$ 0.16 & 8.0$\times$ & 29.97 $\pm$ 1.77 & 0.765 $\pm$ 0.017 \\
+Top-k + quant. + adaptive & 2.18 $\pm$ 0.13 & 11.3$\times$ & 29.07 $\pm$ 1.43 & 0.772 $\pm$ 0.016 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.9\textwidth]{figures/compression_communication.png}\caption{Total communication volume in megabytes for each compression method, mean and standard deviation over five seeds.}\label{fig:compression}\end{figure}
+
+The full pipeline of top-$k$ sparsification, quantisation and adaptive frequency reduces the upload volume from 24.68 MB to 2.18 MB, a reduction by a factor of about 11.3. Its accuracy of 0.772 $\pm$ 0.016 is indistinguishable from the uncompressed 0.771 $\pm$ 0.026. None of the compression methods causes an accuracy loss larger than one standard deviation: top-$k$ alone and quantisation alone even score slightly higher (0.782), and top-$k$ combined with quantisation slightly lower (0.765), but all of these values fall within the seed-to-seed spread. Error feedback, which accumulates the discarded part of each sparsified update for the next round, is the main reason that aggressive sparsification does not degrade the model.
+
+Because the download is not compressed, total traffic falls less than upload traffic, from 51.34 MB to 29.07 MB, a reduction of 43\%. Figure~\ref{fig:compression} makes this clear: once uploads are compressed, the uncompressed broadcast dominates the remaining traffic, and the four compressed methods differ by only a few megabytes. Compressing the downlink, or broadcasting model differences instead of full models, would therefore be the next step. A useful side effect of compression is a higher V2I delivery ratio, which rises from 0.908 to between 0.926 and 0.932, presumably because shorter transfers are less likely to be interrupted by a vehicle leaving RSU coverage. Total energy and round latency do not change materially.
+
+\section{Privacy Protection}
+
+Two privacy mechanisms are evaluated: secure aggregation with pairwise additive masks, in which the edge server observes only masked updates and low-dimensional sketches, and the Gaussian mechanism of differential privacy (DP) with clipping norm $C = 0.5$. Differential privacy is evaluated in two forms. In local DP (LDP), each vehicle adds noise with standard deviation $\sigma C$ to its own update. In distributed DP combined with secure aggregation (SA+DP), each vehicle adds only $\sigma C / \sqrt{3}$, which is sufficient because the edge can only observe sums of at least three updates. The privacy budget $\varepsilon$ is computed with Rényi DP accounting \cite{mironov2017rdp} at $\delta = 10^{-5}$ after 30 rounds, for a vehicle that participates in every round and without any amplification by subsampling, since trust-based selection is not uniform sampling. Empirical leakage is measured with a loss-threshold membership-inference attack (MIA) \cite{yeom2018mia} against the final model, reported as the ROC area under the curve (AUC), where 0.5 means that members and non-members cannot be distinguished. Table~\ref{tab:privacy} summarises the results and Figure~\ref{fig:privacy} shows the accuracy curves.
+
+\begin{table}[htbp]\centering\caption{Accuracy, privacy budget and membership-inference AUC for each privacy setting.}\label{tab:privacy}\begin{tabular}{lcccc}\toprule
+Setting & Acc (last 5) & $\varepsilon$ & MIA AUC & Upload (MB) \\ \midrule
+No privacy & 0.771 $\pm$ 0.026 & -- & 0.501 $\pm$ 0.015 & 24.68 \\
+Secure aggregation & 0.774 $\pm$ 0.027 & -- & 0.498 $\pm$ 0.038 & 17.57 \\
+LDP, $\sigma = 0.05$ & 0.758 $\pm$ 0.019 & 12\,010 & 0.492 $\pm$ 0.024 & 24.75 \\
+LDP, $\sigma = 0.1$ & 0.710 $\pm$ 0.033 & 3\,010 & 0.503 $\pm$ 0.027 & 25.05 \\
+LDP, $\sigma = 0.3$ & 0.578 $\pm$ 0.024 & 343 & 0.496 $\pm$ 0.008 & 24.72 \\
+SA+DP, $\sigma = 0.1$ & 0.759 $\pm$ 0.011 & 3\,010 & 0.505 $\pm$ 0.025 & 10.22 \\
+SA+DP, $\sigma = 0.3$ & 0.644 $\pm$ 0.027 & 343 & 0.496 $\pm$ 0.014 & 7.50 \\
+SA+DP, $\sigma = 0.5$ & 0.527 $\pm$ 0.019 & 130 & 0.488 $\pm$ 0.018 & 8.49 \\
+SA+DP, $\sigma = 1.0$ & 0.398 $\pm$ 0.065 & 40 & 0.509 $\pm$ 0.014 & 7.40 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.9\textwidth]{figures/privacy_accuracy.png}\caption{Test accuracy per global round for each privacy setting, mean and standard deviation over five seeds.}\label{fig:privacy}\end{figure}
+
+Secure aggregation alone is essentially free in terms of accuracy: 0.774 $\pm$ 0.027 against 0.771 $\pm$ 0.026 without privacy. It even reduces upload traffic by 29\%, from 24.68 MB to 17.57 MB, and lowers the mean round latency from 9.59 s to 8.64 s. This is a consequence of the two-phase protocol: every vehicle first uploads a 128-value random projection of its update, and vehicles rejected on the basis of that sketch never upload their full masked update, which more than offsets the protocol overhead.
+
+Differential privacy, in contrast, has a clear accuracy cost that grows with the noise multiplier. Local DP loses 0.013 at $\sigma = 0.05$ (within one standard deviation), 0.061 at $\sigma = 0.1$ and 0.193 at $\sigma = 0.3$. Distributed DP under secure aggregation is consistently more accurate than local DP at the same budget: at $\varepsilon = 3010$ it reaches 0.759 $\pm$ 0.011 against 0.710 $\pm$ 0.033 for LDP, and at $\varepsilon = 343$ it reaches 0.644 $\pm$ 0.027 against 0.578 $\pm$ 0.024. Both gaps exceed the standard deviations of the two settings. The reason is the smaller per-vehicle noise of $\sigma C / \sqrt{3}$, which secure aggregation makes possible because no individual update is ever exposed. Figure~\ref{fig:privacy} shows that the curves of the SA+DP settings with $\sigma \geq 0.3$ flatten early, and at $\sigma = 1.0$ accuracy stays around 0.40, so the model learns only slowly. The SA+DP settings also upload less than the other variants (7.4 to 10.2 MB), presumably for the same sketch-based rejection reason as above, since noisy updates are more likely to disagree with the reference direction.
+
+The privacy budgets must be interpreted honestly. Even the strongest setting, SA+DP with $\sigma = 1.0$, yields $\varepsilon = 40$, and the settings that preserve useful accuracy have $\varepsilon$ in the thousands. Such values do not constitute a meaningful formal guarantee. This is a property of the scenario rather than of the mechanism: with 40 vehicles and about ten participants per round, the noise required for a single-digit $\varepsilon$ would overwhelm the aggregated signal, and many more participants per round would be needed. The privacy experiments should therefore be read as a quantification of the utility cost of DP at the noise levels this scenario can tolerate, and as evidence that distributed DP with secure aggregation is the better design choice.
+
+Finally, the membership-inference AUC is between 0.488 and 0.509 in all settings, including the setting without any privacy protection. The attack fails even without any defence, which indicates that the small models trained for 30 rounds on noisy telemetry do not overfit their training data enough for a loss-threshold attack to exploit. It does not imply that stronger attacks would fail, and it is not a substitute for a formal guarantee.
+
+\section{Client Selection, Energy and Network Lifetime}
+
+The selection experiment compares six policies within the TrustFed-IoV pipeline without attackers: random selection, trust-only selection, energy-aware selection (whose score combines battery level, CPU frequency, mobility stability and channel SNR), the default trust-and-energy policy with a GRU mobility predictor (\texttt{trust\_energy}), the same policy with a constant-velocity predictor (\texttt{trust\_energy\_cv}), and the same policy with mobility awareness disabled (\texttt{trust\_energy\_no\_predictor}). The results are listed in Table~\ref{tab:selection}.
+
+\begin{table}[htbp]\centering\caption{Effect of the client selection policy on accuracy, delivery, lifetime, latency and energy.}\label{tab:selection}\begin{tabular}{lccccc}\toprule
+Policy & Acc (last 5) & V2I PDR & Operational & Latency (s) & Energy (J) \\ \midrule
+Random & 0.775 $\pm$ 0.014 & 0.860 & 24.2 $\pm$ 2.6 & 9.78 & 20\,484 \\
+Trust & 0.783 $\pm$ 0.028 & 0.864 & 24.2 $\pm$ 2.6 & 8.79 & 20\,461 \\
+Energy & 0.780 $\pm$ 0.028 & 0.902 & 26.0 $\pm$ 2.1 & 10.20 & 21\,931 \\
+Trust + energy (GRU) & 0.771 $\pm$ 0.026 & 0.908 & 25.2 $\pm$ 1.9 & 9.59 & 21\,138 \\
+Trust + energy (CV) & 0.790 $\pm$ 0.007 & 0.908 & 25.0 $\pm$ 2.9 & 10.08 & 21\,004 \\
+Trust + energy (no pred.) & 0.777 $\pm$ 0.025 & 0.874 & 24.4 $\pm$ 3.4 & 9.02 & 20\,776 \\
+\bottomrule\end{tabular}\end{table}
+
+In the absence of attackers, accuracy is largely insensitive to the selection policy. All six policies lie between 0.771 and 0.790, and every pairwise difference is within about one standard deviation. The constant-velocity variant has the highest mean and by far the smallest spread (0.790 $\pm$ 0.007), but the evidence is not strong enough to claim that it is more accurate than the GRU variant. The value of trust-aware selection lies in its robustness under attack, which was demonstrated in the previous section, not in clean accuracy.
+
+The clearest effect of selection is on the reliability of model transfers. Random and trust-only selection achieve a V2I packet delivery ratio of 0.860 and 0.864, and the trust-and-energy policy with mobility awareness disabled reaches 0.874. Every policy whose score explicitly contains the predicted mobility stability and channel quality raises the ratio to between 0.902 and 0.908, with standard deviations of about 0.011 to 0.017. These policies avoid vehicles that are about to leave RSU coverage during the round, which is a major cause of failed transfers in the simulator. On the Manhattan grid used here, the constant-velocity predictor gives the same delivery ratio as the GRU (0.908 in both cases), so the learned predictor provides no measurable advantage over simple extrapolation in this mobility model. A road network with more irregular trajectories could change this conclusion.
+
+Energy-aware selection keeps the largest number of vehicles operational, that is, alive and above the 15\% battery threshold required for participation: 26.0 $\pm$ 2.1 vehicles at the end of the run, against 24.2 $\pm$ 2.6 for random and trust-only selection and 25.2 $\pm$ 1.9 for the default policy. This direction is consistent with the goal of preferring vehicles with ample battery, in the spirit of energy-balanced cluster protocols such as LEACH \cite{heinzelman2000leach}, but the effect is modest and smaller than the seed-to-seed spread at the default energy weight of $\beta = 0.2$. The half-network-death lifetime, defined as the first round in which fewer than half of the initially operational vehicles remain, is never reached in any selection run within 30 rounds, so it cannot discriminate between the policies.
+
+Total energy consumption is slightly higher for the energy-aware policies (21\,931 J for energy-aware and 21\,138 J for the default) than for random selection (20\,484 J). A plausible, but untested, explanation is that these policies select vehicles that complete their transfers more often, so more training and upload work is actually carried out. Mean round latency varies between 8.79 s for trust-only selection and 10.20 s for energy-aware selection, with no consistent pattern relative to the spread.
+
+Figure~\ref{fig:selection-alive} shows the number of vehicles that are physically alive, that is, with a non-empty battery. The curves of all six policies coincide: no vehicle dies before round 15, after which the mean declines to about 38 of 40 by round 30. Physical battery depletion is therefore not influenced by the selection policy in this scenario, which is consistent with it occurring among vehicles that start with very low charge and never meet the participation threshold. This is why the number of operational vehicles, rather than the number of alive vehicles, is used as the lifetime indicator.
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.9\textwidth]{figures/selection_alive.png}\caption{Number of physically alive vehicles per round for each selection policy; the curves of all six policies coincide.}\label{fig:selection-alive}\end{figure}
+
+\section{Hierarchical Architecture}
+
+The hierarchy experiment compares flat federated learning, in which the cloud aggregates vehicle updates directly, with the default two-level hierarchy of edge servers and cloud, and with a hierarchy in which each edge server performs two aggregation rounds within each cloud round. Table~\ref{tab:hierarchy} lists the results and Figure~\ref{fig:hierarchy} shows the accuracy curves.
+
+\begin{table}[htbp]\centering\caption{Flat, hierarchical and two-edge-round hierarchical aggregation.}\label{tab:hierarchy}\begin{tabular}{lccccc}\toprule
+Architecture & Acc (last 5) & Rounds to 0.80 & Total (MB) & Latency (s) & Operational \\ \midrule
+Flat & 0.785 $\pm$ 0.024 & 26.6 $\pm$ 2.2 & 51.91 & 9.64 & 26.0 $\pm$ 2.1 \\
+Hierarchical & 0.771 $\pm$ 0.026 & 26.0 $\pm$ 6.7 & 51.34 & 9.59 & 25.2 $\pm$ 1.9 \\
+Hier., 2 edge rounds & 0.822 $\pm$ 0.019 & 16.2 $\pm$ 4.8 & 92.85 & 19.88 & 19.4 $\pm$ 2.2 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.9\textwidth]{figures/hierarchy_accuracy.png}\caption{Test accuracy per global round for flat, hierarchical and two-edge-round hierarchical aggregation, mean and standard deviation over five seeds.}\label{fig:hierarchy}\end{figure}
+
+With one edge round per cloud round, the hierarchical and flat architectures behave almost identically. Flat aggregation scores 0.785 $\pm$ 0.024 and hierarchical 0.771 $\pm$ 0.026, a difference within one standard deviation, and the two use the same communication (about 51 to 52 MB), the same latency (about 9.6 s) and similar energy. Inserting the edge layer thus does not degrade learning, even though with trust weighting the hierarchical weights only approximate the flat weights. The benefit of the edge layer is architectural rather than numerical: it allows per-region trust evaluation and secure aggregation, and it reduces the load on the cloud and the backhaul, which are not separately measured here.
+
+Performing two edge rounds per cloud round changes the picture. Accuracy rises to 0.822 $\pm$ 0.019, the highest of all configurations in the study, and the 0.80 target is reached after 16.2 $\pm$ 4.8 cloud rounds instead of about 26. Figure~\ref{fig:hierarchy} shows that the two-edge-round curve leads from the very first rounds. The price is substantial. Total traffic grows by a factor of 1.81 (92.85 MB against 51.34 MB), total energy by a factor of 1.38 (29\,181 J against 21\,138 J) and mean round latency roughly doubles (19.88 s against 9.59 s). The extra work also drains the batteries faster: only 19.4 $\pm$ 2.2 vehicles remain operational at the end, against 25.2 for the default hierarchy, and it is the only configuration in which the half-network lifetime was reached in any seed (round 27, in one seed of five). Extra edge rounds are therefore a tunable trade-off between accuracy and convergence speed on one side, and communication, energy, latency and network lifetime on the other.
+
+\section{Comparison of Local Models}
+
+The last experiment replaces the MLP with three other on-board classifiers: a one-dimensional convolutional network (CNN) with about 4.2k parameters, a single-layer LSTM, and a small Transformer encoder with a model dimension of 32. All other settings are those of the default scenario. Table~\ref{tab:models} reports the results and Figure~\ref{fig:models} shows the accuracy curves.
+
+\begin{table}[htbp]\centering\caption{Comparison of local model architectures within TrustFed-IoV.}\label{tab:models}\begin{tabular}{lccccc}\toprule
+Model & Acc (last 5) & F1 (last 5) & Rounds to 0.80 & Total (MB) & Energy (J) \\ \midrule
+MLP & 0.771 $\pm$ 0.026 & 0.751 $\pm$ 0.038 & 26.0 $\pm$ 6.7 & 51.34 & 21\,138 \\
+1D-CNN & 0.788 $\pm$ 0.026 & 0.763 $\pm$ 0.039 & 15.8 $\pm$ 6.3 & 11.24 & 11\,797 \\
+LSTM & 0.642 $\pm$ 0.015 & 0.589 $\pm$ 0.029 & not reached & 29.52 & 16\,220 \\
+Transformer & 0.780 $\pm$ 0.051 & 0.764 $\pm$ 0.065 & 13.6 $\pm$ 6.8 & 45.09 & 19\,555 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.9\textwidth]{figures/models_accuracy.png}\caption{Test accuracy per global round for the MLP, CNN, LSTM and Transformer local models, mean and standard deviation over five seeds.}\label{fig:models}\end{figure}
+
+The MLP, the CNN and the Transformer reach similar final accuracy (0.771, 0.788 and 0.780), and their differences are within one standard deviation. They differ strongly in cost and convergence behaviour. The CNN is the most efficient model by a wide margin: because it has about one fifth of the parameters of the MLP, it transmits 4.6 times less data in total (11.24 MB against 51.34 MB), consumes 44\% less energy, and its mean round latency is 2.36 s instead of 9.59 s. With smaller transfers, its V2I delivery ratio rises to 0.953 and 29.2 $\pm$ 2.8 vehicles remain operational at the end, the highest value of all experiments. The Transformer converges fastest, reaching 0.80 after 13.6 $\pm$ 6.8 rounds, and Figure~\ref{fig:models} shows that it leads in the first ten rounds; however, it also has the largest variance across seeds (standard deviation 0.051) and visible dips late in training. The LSTM is clearly the weakest model at 0.642 $\pm$ 0.015, it never reaches the 0.80 target, and its curve is still rising at round 30, which suggests that it would need considerably more rounds or a higher learning rate under this training budget. These results show that, for a fixed accuracy level, model size dominates the communication and energy cost of the federation, and that a compact convolutional model is the most suitable choice for resource-constrained vehicles in this scenario.
+
+As a non-federated reference, XGBoost \cite{chen2016xgboost} was trained on hand-crafted summary features of the same windows. Trained centrally, it reaches 0.931 $\pm$ 0.006 accuracy (F1 0.932 $\pm$ 0.006). A simple federated variant, in which each vehicle trains its own model and the per-vehicle class probabilities are averaged with sample-count weights, reaches 0.901 $\pm$ 0.006 (F1 0.901 $\pm$ 0.005), only 0.031 below centralised training. Both variants clearly exceed the neural models trained federatively in 30 rounds. The comparison is not like-for-like: XGBoost benefits from engineered features, and the bagging variant is a one-shot ensemble that bypasses the trust, selection, secure aggregation and compression pipeline and would be hard to protect against poisoning. It does show, however, that the task permits accuracies above 0.90, so the neural models are limited by the federated training budget and input representation rather than by the difficulty of the task.
+
+\section{Discussion}
+
+\subsection{Summary of Findings}
+
+Within the simulated scenario, the experiments support six conclusions. First, trust-based aggregation provides robust protection against poisoning: with 30\% malicious vehicles, TrustFed-IoV retains 98\% to 100\% of its clean accuracy under every attack, whereas FedAvg, the median and Krum collapse to 0.31 to 0.35 under sign flipping and lose a large and unstable share of accuracy under label flipping and free riding; in clean conditions, TrustFed-IoV matches the baselines. Second, detection and neutralisation are distinct: detection precision is high (0.91 to 0.96) but recall is moderate (0.65 to 0.78), and scaling attackers are neutralised by clipping without being detected. Third, FedDyn gives the best accuracy (0.809) and roughly halves the rounds needed to reach 0.80 at no extra communication, whereas SCAFFOLD doubles the upload. Fourth, combined compression reduces upload traffic by a factor of about 11.3, and secure aggregation reduces it by 29\%, both without measurable accuracy loss. Fifth, mobility-aware selection raises the V2I delivery ratio from about 0.86 to 0.91, while the gain in operational vehicles from energy-aware selection is within the seed-to-seed spread. Sixth, extra edge rounds and the local model are the strongest levers on the accuracy-cost trade-off: two edge rounds raise accuracy to 0.822 at 1.8 times the traffic and twice the latency, while the CNN matches the MLP with 4.6 times less traffic and 44\% less energy.
+
+\subsection{Trade-offs}
+
+The main trade-off is between accuracy and resource consumption. The most accurate configuration (two edge rounds) is also the most expensive and leaves the fewest vehicles operational, whereas the cheapest configurations (CNN model, compressed uploads) reach accuracy comparable to the default at a fraction of the cost. A practical deployment would combine the efficient elements, namely a compact model, compressed uploads, FedDyn and secure aggregation, and spend part of the savings on extra edge rounds where accuracy matters more than lifetime. The second trade-off is between privacy and utility: secure aggregation is effectively free, but differential privacy costs considerable accuracy already at budgets too large to be meaningful, although distributed DP under secure aggregation shifts this trade-off favourably compared with local DP. The third concerns detection speed versus false exclusion. Asymmetric trust smoothing and forgiveness keep precision high, so honest vehicles with temporary connectivity problems are not permanently excluded, but they also slow the decline of malicious trust and limit recall within 30 rounds. Since accuracy is protected by the update-level checks regardless, this balance is appropriate for training, but revoking attacker credentials would require a longer observation period or faster trust decay.
+
+\subsection{Threats to Validity}
+
+The dataset, mobility and channel are simulated, so absolute accuracy, energy and latency values would differ in a real deployment; the results support relative comparisons under identical conditions. In particular, the finding that a constant-velocity predictor matches the GRU predictor is likely specific to the regular grid mobility.
+
+The scale of the scenario is small. With 40 vehicles and five seeds, many differences between configurations fall within one standard deviation, and these have been reported as indistinguishable. Five seeds identify large effects, such as the baselines' collapse under sign flipping, but cannot resolve differences of one or two percentage points. The small scale is also the reason that the differential privacy budgets are large.
+
+The baseline defences use random selection without mobility awareness, as is common in the literature, while TrustFed-IoV uses its full selection pipeline. Part of the difference in network metrics, such as the V2I delivery ratio under attack, is therefore attributable to selection rather than to aggregation. The accuracy differences under attack, however, are far larger than the effect of selection alone observed in the clean selection experiment.
+
+The attack set is limited to five non-adaptive attacks. Adaptive attackers who know the trust mechanism, for example by aligning poisoned updates with the expected reference direction or by behaving honestly until their trust is high, are not evaluated. The scaling attack evaluated here scales an honest update and is therefore benign in direction; a scaled poisoned update would be a stronger test. The root dataset is assumed to be clean and unknown to the attacker.
+
+Finally, some protocol properties are simulated rather than enforced: secure aggregation uses real-valued masks instead of finite-field arithmetic, consistency between the sketch and the masked update is assumed, and SCAFFOLD control variates are not protected. The membership-inference attack is a simple loss-threshold attack, and its failure to detect membership is evidence of low overfitting, not a proof of privacy.
+
+Within these limits, the experiments show consistently that trust-based aggregation provides strong robustness against poisoning at no cost in clean accuracy, and that the communication, privacy and energy mechanisms of TrustFed-IoV can be combined to achieve substantial resource savings with little or no loss of accuracy.
