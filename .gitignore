@@ -15,5 +15,3 @@ results/*
 .DS_Store
 .vscode/
 .idea/
-# the handwritten design notes are kept out of the public repo
-VANET_7_SEM_JISU.pdf
