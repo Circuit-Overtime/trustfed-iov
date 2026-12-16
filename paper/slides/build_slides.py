@@ -130,7 +130,7 @@ def main() -> None:
 
     slides = parse_slides(SRC.read_text(encoding="utf-8"))
     if not slides:
-        sys.exit("no <section class=\"slide\"> found in slides.html")
+        sys.exit('no <section class="slide"> found in slides.html')
     png_dir = OUT / "png"
     png_dir.mkdir(parents=True, exist_ok=True)
     firefox = find_firefox()

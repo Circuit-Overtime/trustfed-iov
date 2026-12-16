@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import copy
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -37,7 +36,7 @@ import docx
 import yaml
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
@@ -152,12 +151,23 @@ def make_reference_doc() -> Path:
     _fmt(s["Heading 2"], 14, bold=True, align=L, spacing=1.15, before=12, after=6)
     _fmt(s["Heading 3"], 12, bold=True, align=L, spacing=1.15, before=10, after=4)
     _fmt(_para_style(s, "Heading 4", "Normal"), 12, bold=True, italic=True, align=L, before=8, after=4)
-    _fmt(_para_style(s, "Image Caption", "Normal"), 11, italic=False, align=C, spacing=1.0, before=4, after=12)
-    _fmt(_para_style(s, "Table Caption", "Normal"), 11, italic=False, align=C, spacing=1.0, before=12, after=4)
+    _fmt(
+        _para_style(s, "Image Caption", "Normal"), 11, italic=False, align=C, spacing=1.0, before=4, after=12
+    )
+    _fmt(
+        _para_style(s, "Table Caption", "Normal"), 11, italic=False, align=C, spacing=1.0, before=12, after=4
+    )
     _fmt(_para_style(s, "Captioned Figure", "Normal"), 12, align=C, spacing=1.0, before=6, after=0)
     _fmt(_para_style(s, "Figure", "Normal"), 12, align=C, spacing=1.0)
     _fmt(_para_style(s, "Bibliography", "Normal"), 12, align=J, spacing=1.15, before=0, after=6)
-    _fmt(_para_style(s, "Chapter Label", "Normal"), 22, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT, spacing=1.5, after=6)
+    _fmt(
+        _para_style(s, "Chapter Label", "Normal"),
+        22,
+        bold=True,
+        align=WD_ALIGN_PARAGRAPH.RIGHT,
+        spacing=1.5,
+        after=6,
+    )
     src = _para_style(s, "Source Code", "Normal")
     src.font.name = "Courier New"
     src.font.size = Pt(10)
@@ -510,7 +520,11 @@ def _tighten_cover(d: docx.Document, month: str) -> None:
             continue
         if _text(el).strip() == month:
             break
-        if _text(el).strip() or el.find(".//" + qn("w:drawing")) is not None or el.find(".//" + qn("w:pict")) is not None:
+        if (
+            _text(el).strip()
+            or el.find(".//" + qn("w:drawing")) is not None
+            or el.find(".//" + qn("w:pict")) is not None
+        ):
             continue
         ppr = el.find(qn("w:pPr"))
         if ppr is None:
@@ -543,7 +557,9 @@ def merge(front: docx.Document, body_path: Path) -> docx.Document:
     children = list(body)
     i_abs = _paragraph_index(children, lambda e: _text(e).strip() == "Abstract")
     i_sect = next(
-        i for i, el in enumerate(children) if i > i_abs and el.tag == qn("w:p") and el.find(".//" + qn("w:sectPr")) is not None
+        i
+        for i, el in enumerate(children)
+        if i > i_abs and el.tag == qn("w:p") and el.find(".//" + qn("w:sectPr")) is not None
     )
     # drop the template's own abstract page, chapter and references placeholders
     for el in children[i_abs:]:
@@ -568,7 +584,11 @@ def merge(front: docx.Document, body_path: Path) -> docx.Document:
             sp.getparent().remove(sp)
     # move the abstract (first Heading 1 up to the "Chapter 1" label) before the section break
     first_chapter = next(
-        (k for k, el in enumerate(appended) if el.tag == qn("w:p") and re.fullmatch(r"Chapter 1", _text(el).strip())),
+        (
+            k
+            for k, el in enumerate(appended)
+            if el.tag == qn("w:p") and re.fullmatch(r"Chapter 1", _text(el).strip())
+        ),
         len(appended),
     )
     for el in appended[:first_chapter]:
@@ -604,7 +624,7 @@ def _resize_rows(tbl, n_data: int) -> None:
 
 def fill_lists(d: docx.Document, info: dict, pages: dict) -> None:
     content, figs, tabs = d.tables[0], d.tables[1], d.tables[2]
-    C, L = WD_ALIGN_PARAGRAPH.CENTER, WD_ALIGN_PARAGRAPH.LEFT
+    C = WD_ALIGN_PARAGRAPH.CENTER
     rows = [("", "Abstract"), ("", "Acknowledgement"), ("", "List of Figures"), ("", "List of Tables")]
     rows += [(lab, title) for lab, title in info["chapters"] if title not in UNNUMBERED]
     rows += [("", "References")]
@@ -642,7 +662,9 @@ def _roman(n: int) -> str:
 
 def read_pages(pdf: Path, info: dict) -> dict:
     """Map items to printed page numbers (front matter: roman, by physical page)."""
-    txt = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True, check=True).stdout
+    txt = subprocess.run(
+        ["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True, check=True
+    ).stdout
     pages = txt.split("\f")
     pages_map: dict = {}
     printed: list[str] = []
@@ -685,7 +707,7 @@ def read_pages(pdf: Path, info: dict) -> dict:
         for num, _ in items:
             k = find(rf"{kind}\s+{re.escape(num)}:", last if False else 0)
             # skip the list pages themselves (they also contain "Figure 4.1")
-            k = find(rf"^\s*{kind}\s+{re.escape(num)}:", (pages_map and find(r'^\s*Chapter 1\s*$') or 0))
+            k = find(rf"^\s*{kind}\s+{re.escape(num)}:", (pages_map and find(r"^\s*Chapter 1\s*$") or 0))
             if k is not None:
                 pages_map[(kind, num)] = printed[k]
     return pages_map
@@ -702,7 +724,9 @@ def main() -> None:
     log("running pandoc")
     body = run_pandoc(tex, ref)
     info = postprocess_body(body, eqs)
-    log(f"{len(info['chapters'])} headings, {len(info['figures'])} figures, {len(info['tables'])} tables, {len(eqs)} equations")
+    log(
+        f"{len(info['chapters'])} headings, {len(info['figures'])} figures, {len(info['tables'])} tables, {len(eqs)} equations"
+    )
     out = BUILD / "report.docx"
     pages: dict = {}
     for attempt in range(2):
