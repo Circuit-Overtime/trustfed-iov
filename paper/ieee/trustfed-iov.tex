@@ -1,0 +1,512 @@
+% TrustFed-IoV: IEEE two-column conference paper.
+% Build: from paper/, run `make ieee` (output: build/ieee/trustfed-iov.pdf).
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{makecell}
+\usepackage{float}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{orcidlink}
+
+\graphicspath{{../figures/}}
+
+% Algorithm float (the algorithm/algorithmic packages are not needed).
+\newfloat{algorithm}{tbp}{loa}
+\floatname{algorithm}{Algorithm}
+
+\newcommand{\cmark}{\ensuremath{\checkmark}}
+\newcommand{\pmark}{\ensuremath{\circ}}
+\newcommand{\xmark}{--}
+
+% ---------------------------------------------------------------------------
+% Author contact details: fill these in before submission.
+\newcommand{\emailA}{email@example.com}  % Ayushman Bhattacharya
+\newcommand{\emailB}{email@example.com}  % Anwesha Chakraborty
+\newcommand{\emailC}{email@example.com}  % Srija Das
+\newcommand{\emailD}{email@example.com}  % Vivek Yadav
+\newcommand{\emailE}{email@example.com}  % Shinjan Kundu
+\newcommand{\emailF}{email@example.com}  % Bidisha Bhabani
+\newcommand{\orcidA}{0000-0000-0000-0000}
+\newcommand{\orcidB}{0000-0000-0000-0000}
+\newcommand{\orcidC}{0000-0000-0000-0000}
+\newcommand{\orcidD}{0000-0000-0000-0000}
+\newcommand{\orcidE}{0000-0000-0000-0000}
+\newcommand{\orcidF}{0000-0000-0000-0000}
+\newcommand{\affil}{\textit{Dept. of Computer Science and Engineering}\\\textit{JIS University}\\Kolkata, India}
+% ---------------------------------------------------------------------------
+
+\begin{document}
+
+\title{TrustFed-IoV: A Secure, Trust- and Energy-Aware Hierarchical Federated Learning Framework for the Internet of Vehicles}
+
+\author{
+\IEEEauthorblockN{Ayushman Bhattacharya\,\orcidlink{\orcidA}}
+\IEEEauthorblockA{\affil\\\emailA}
+\and
+\IEEEauthorblockN{Anwesha Chakraborty\,\orcidlink{\orcidB}}
+\IEEEauthorblockA{\affil\\\emailB}
+\and
+\IEEEauthorblockN{Srija Das\,\orcidlink{\orcidC}}
+\IEEEauthorblockA{\affil\\\emailC}
+\and
+\IEEEauthorblockN{Vivek Yadav\,\orcidlink{\orcidD}}
+\IEEEauthorblockA{\affil\\\emailD}
+\and
+\IEEEauthorblockN{Shinjan Kundu\,\orcidlink{\orcidE}}
+\IEEEauthorblockA{\affil\\\emailE}
+\and
+\IEEEauthorblockN{Bidisha Bhabani\,\orcidlink{\orcidF}}
+\IEEEauthorblockA{\affil\\\emailF}
+}
+
+\maketitle
+
+\begin{abstract}
+Federated learning (FL) lets connected vehicles train a shared model without uploading their raw data, but standard FL assumes honest clients, stable links, balanced data and unconstrained devices, none of which holds in the Internet of Vehicles (IoV). We present TrustFed-IoV, a hierarchical vehicle--road-side-unit--edge--cloud FL framework in which every stage of a round accounts for the reliability, resources and privacy of the vehicles. A persistent multi-factor trust score combines packet forwarding, model quality against a small clean root dataset, upload reliability, predicted coverage dwell time and participation; model quality gates the other factors, and trust falls faster than it rises. Trust, an energy-awareness score and data quality drive both client selection and the aggregation weights $w_i \propto \alpha T_i + \beta E_i + \gamma D_i$. A two-phase protocol scores trust on Johnson--Lindenstrauss sketches so that it works inside pairwise-mask secure aggregation with Shamir secret sharing, and updates are optionally protected by distributed differential privacy and compressed with top-$k$ sparsification, quantisation and adaptive upload frequency. In a packet-level simulation of 40 vehicles, averaged over five seeds, FedAvg, coordinate-wise median and Multi-Krum fall to 0.31--0.35 accuracy under sign flipping by 30\% of the vehicles while TrustFed-IoV retains 0.779; its attack resilience is 0.98--1.00 across five attacks, and label-flip poisoning succeeds on 5.6\% of test samples instead of 19.6--22.7\%. Compression cuts uploads by a factor of 11.3 without loss of accuracy, and mobility-aware selection raises the V2I packet delivery ratio from 0.860 to 0.908. The open-source implementation and all results are publicly available.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Federated learning, Internet of Vehicles, trust management, Byzantine robustness, secure aggregation, differential privacy, energy-aware client selection, edge computing.
+\end{IEEEkeywords}
+
+% ===========================================================================
+\section{Introduction}\label{sec:intro}
+
+\IEEEPARstart{T}{he} Internet of Vehicles (IoV) extends vehicular ad hoc networks (VANETs) into a system in which vehicles, road-side units (RSUs), edge servers and cloud services exchange data continuously over vehicle-to-infrastructure (V2I) and vehicle-to-vehicle (V2V) links \cite{hartenstein2008vanet,kenney2011dsrc}. Vehicles produce GPS traces, driving-behaviour profiles and sensor streams that support applications such as driver monitoring, collision warning and traffic prediction. Uploading this data to a central server is unattractive: it is personal, its volume exceeds the capacity of short-lived V2I contacts, and central collection adds latency.
+
+Federated learning (FL) moves training to the data \cite{mcmahan2017fedavg,kairouz2021advances}. Each vehicle trains a copy of a shared model locally and sends only a model update, and hierarchical client--edge--cloud variants reduce the load on the cloud \cite{liu2020hierfavg}. FL has accordingly been proposed for vehicular cyber-physical systems \cite{lu2020vcps} and vehicular communication \cite{samarakoon2020urllc}. However, standard algorithms such as FedAvg assume that clients are honest, stay connected for the whole round, hold similarly distributed data and can afford to train. In the IoV, compromised vehicles can poison their data or updates \cite{fang2020local,tolpegin2020poisoning}, free riders can claim influence without contributing, updates leak information about the training data \cite{zhu2019dlg,shokri2017mia}, vehicles leave RSU coverage mid-upload, batteries are limited, and local data is non-IID \cite{hsu2019noniid}.
+
+\subsection{Taxonomy of Challenges}
+
+Fig.~\ref{fig:taxonomy} organises these problems into four classes and maps each one to the mechanism of TrustFed-IoV that addresses it. Existing work typically targets one leaf of this tree: a robust aggregation rule, a privacy protocol or a compression scheme. The mechanisms interact, however. Secure aggregation hides exactly the individual updates that robust rules and trust scoring must inspect; compression and privacy noise change the update geometry that similarity-based defences rely on; and in a hierarchy each edge aggregates only a handful of vehicles, which breaks the honest-majority assumption of memoryless robust rules. A vehicular FL system therefore needs the mechanisms to be designed and evaluated together.
+
+\begin{figure*}[t]
+\centering
+\footnotesize
+\begin{tikzpicture}[
+  root/.style={draw, rounded corners=2pt, fill=gray!25, font=\footnotesize\bfseries, align=center, inner sep=3pt},
+  cat/.style={draw, rounded corners=2pt, fill=gray!10, font=\footnotesize\bfseries, text width=4.0cm, align=center, minimum height=5.5mm},
+  leaf/.style={draw, rounded corners=2pt, font=\scriptsize, text width=3.55cm, align=left, inner sep=2.5pt},
+  arr/.style={-latex, thin}]
+\node[root] (r) at (0,0) {Challenges of federated learning in the Internet of Vehicles};
+\node[cat] (c1) at (-6.6,-1.0) {Adversarial participants};
+\draw[arr] (r.south) -- ++(0,-0.2) -| (c1.north);
+\node[leaf, anchor=north west] (l11) at ($(c1.south west)+(0.4,-0.22)$) {\textbf{Model poisoning} (label/sign flip, noise, scaling)\\$\rightarrow$ persistent multi-factor trust, quality gate, median-norm clipping};
+\draw[arr] ($(c1.south west)+(0.2,0)$) |- (l11.west);
+\node[leaf, anchor=north west] (l12) at ($(l11.south west)+(0,-0.15)$) {\textbf{Free riding}\\$\rightarrow$ magnitude consistency; weights from accepted samples only};
+\draw[arr] ($(c1.south west)+(0.2,0)$) |- (l12.west);
+\node[leaf, anchor=north west] (l13) at ($(l12.south west)+(0,-0.15)$) {\textbf{Selfish relaying}\\$\rightarrow$ beta reputation of V2V forwarding};
+\draw[arr] ($(c1.south west)+(0.2,0)$) |- (l13.west);
+\node[cat] (c2) at (-2.2,-1.0) {Privacy};
+\draw[arr] (r.south) -- ++(0,-0.2) -| (c2.north);
+\node[leaf, anchor=north west] (l21) at ($(c2.south west)+(0.4,-0.22)$) {\textbf{Update leakage} (inversion, membership)\\$\rightarrow$ pairwise-mask secure aggregation, Shamir recovery};
+\draw[arr] ($(c2.south west)+(0.2,0)$) |- (l21.west);
+\node[leaf, anchor=north west] (l22) at ($(l21.south west)+(0,-0.15)$) {\textbf{Formal guarantee}\\$\rightarrow$ distributed DP with R\'enyi accountant};
+\draw[arr] ($(c2.south west)+(0.2,0)$) |- (l22.west);
+\node[leaf, anchor=north west] (l23) at ($(l22.south west)+(0,-0.15)$) {\textbf{Trust vs.\ secrecy}\\$\rightarrow$ trust scored on JL sketches inside secure aggregation};
+\draw[arr] ($(c2.south west)+(0.2,0)$) |- (l23.west);
+\node[cat] (c3) at (2.2,-1.0) {Resource constraints};
+\draw[arr] (r.south) -- ++(0,-0.2) -| (c3.north);
+\node[leaf, anchor=north west] (l31) at ($(c3.south west)+(0.4,-0.22)$) {\textbf{Bandwidth}\\$\rightarrow$ top-$k$, 8-bit quantisation, error feedback, adaptive frequency};
+\draw[arr] ($(c3.south west)+(0.2,0)$) |- (l31.west);
+\node[leaf, anchor=north west] (l32) at ($(l31.south west)+(0,-0.15)$) {\textbf{Energy}\\$\rightarrow$ energy-awareness score in selection and weights};
+\draw[arr] ($(c3.south west)+(0.2,0)$) |- (l32.west);
+\node[leaf, anchor=north west] (l33) at ($(l32.south west)+(0,-0.15)$) {\textbf{Mobility, short dwell}\\$\rightarrow$ GRU/LSTM/Transformer dwell-time prediction};
+\draw[arr] ($(c3.south west)+(0.2,0)$) |- (l33.west);
+\node[cat] (c4) at (6.6,-1.0) {Heterogeneity and scale};
+\draw[arr] (r.south) -- ++(0,-0.2) -| (c4.north);
+\node[leaf, anchor=north west] (l41) at ($(c4.south west)+(0.4,-0.22)$) {\textbf{Non-IID data}\\$\rightarrow$ FedProx, FedNova, FedDyn, SCAFFOLD};
+\draw[arr] ($(c4.south west)+(0.2,0)$) |- (l41.west);
+\node[leaf, anchor=north west] (l42) at ($(l41.south west)+(0,-0.15)$) {\textbf{Partial participation}\\$\rightarrow$ $\epsilon$-greedy Gumbel-top-$k$ selection};
+\draw[arr] ($(c4.south west)+(0.2,0)$) |- (l42.west);
+\node[leaf, anchor=north west] (l43) at ($(l42.south west)+(0,-0.15)$) {\textbf{Scale and latency}\\$\rightarrow$ vehicle--RSU--edge--cloud hierarchy};
+\draw[arr] ($(c4.south west)+(0.2,0)$) |- (l43.west);
+\end{tikzpicture}
+\caption{Taxonomy of the challenges faced by federated learning in the IoV, and the TrustFed-IoV mechanism that addresses each one ($\rightarrow$).}
+\label{fig:taxonomy}
+\end{figure*}
+
+\subsection{Contributions}
+
+This paper presents TrustFed-IoV, a secure, trust- and energy-aware hierarchical FL framework for the IoV. Its contributions are:
+\begin{itemize}
+\item an integrated framework that combines trust management, energy- and mobility-aware participation, secure and differentially private aggregation, communication compression and hierarchical aggregation in a single FL pipeline;
+\item a persistent trust model that grounds model quality in a small clean root dataset, gates the networking factors on that quality, and lowers trust faster than it restores it, so that evidence accumulates across rounds instead of being re-estimated in each small edge cohort;
+\item a two-phase secure-aggregation protocol in which the edge computes trust and clipping factors from 128-dimensional random projections of the updates and applies the resulting weights inside the masked sum, so that robustness and secrecy coexist;
+\item a packet-level vehicular simulator coupled with the FL engine, and a five-seed evaluation against FedAvg, coordinate-wise median and Multi-Krum under five attacks, with studies of FL algorithms, compression, privacy, client selection, hierarchy and local models;
+\item an open-source, tested and reproducible implementation, released together with every configuration and raw result \cite{trustfed2026code}.
+\end{itemize}
+
+Section~\ref{sec:related} reviews related work, Section~\ref{sec:method} describes the framework, Section~\ref{sec:eval} reports the evaluation and Section~\ref{sec:conclusion} concludes with future directions.
+
+% ===========================================================================
+\section{Related Work}\label{sec:related}
+
+\textit{FL under heterogeneity.} FedAvg \cite{mcmahan2017fedavg} averages locally trained models weighted by sample counts. Under Dirichlet label skew \cite{hsu2019noniid} it suffers from client drift, which FedProx \cite{li2020fedprox} limits with a proximal term, FedNova \cite{wang2020fednova} removes by normalising for the number of local steps, SCAFFOLD \cite{karimireddy2020scaffold} corrects with control variates and FedDyn \cite{acar2021feddyn} aligns with a dynamic regulariser. All of them assume honest clients, reliable links and a flat topology.
+
+\textit{FL in vehicular networks.} Lu et al. \cite{lu2020vcps} use FL for privacy-preserving data sharing in vehicular cyber-physical systems, and Samarakoon et al. \cite{samarakoon2020urllc} use it for low-latency resource allocation. HierFAVG \cite{liu2020hierfavg} aggregates at edge servers before the cloud, which matches the vehicle--RSU--edge--cloud structure of the IoV. FedCS \cite{nishio2019fedcs} selects clients that can finish within a deadline given their compute and channel state, but not their trustworthiness, energy or coverage dwell time.
+
+\textit{Poisoning and robust aggregation.} Label flipping \cite{tolpegin2020poisoning}, model replacement \cite{bagdasaryan2020backdoor} and optimised local poisoning \cite{fang2020local} degrade or hijack the global model \cite{mothukuri2021survey}. Krum \cite{blanchard2017krum}, the coordinate-wise median and the trimmed mean \cite{yin2018median} bound the influence of outliers, but they are memoryless and need a malicious minority in every aggregated group. FLTrust \cite{cao2021fltrust} scores each update by the ReLU-clipped cosine similarity to a reference update computed on a small clean root dataset; its score is recomputed every round, ignores network behaviour and requires plaintext updates.
+
+\textit{Trust and reputation.} The beta reputation system \cite{josang2002beta} derives a score from counts of positive and negative observations. Kang et al. \cite{kang2019reputation} select reliable vehicular FL workers by subjective-logic reputation stored on a blockchain and combine it with contract-theoretic incentives; reputation there drives selection and incentives, not the aggregation weights, and does not consider mobility or secure aggregation.
+
+\textit{Privacy.} Gradients reveal training inputs \cite{zhu2019dlg} and membership \cite{shokri2017mia,yeom2018mia}. Secure aggregation \cite{bonawitz2017secagg} lets the server learn only the sum of pairwise-masked updates and recovers dropped clients with Shamir secret sharing \cite{shamir1979share}. Differential privacy \cite{dwork2014dp} with clipping and Gaussian noise \cite{abadi2016dpsgd}, accounted with R\'enyi DP \cite{mironov2017rdp,canonne2020discrete}, bounds what any output reveals. Both conflict with robust aggregation, which must inspect the updates they hide or perturb.
+
+\textit{Communication and energy.} Top-$k$ sparsification with error feedback \cite{stich2018sparsified}, deep gradient compression \cite{lin2018dgc}, stochastic quantisation \cite{alistarh2017qsgd} and lazily aggregated gradients \cite{chen2018lag} reduce upload volume or frequency in honest settings. LEACH \cite{heinzelman2000leach} spreads energy drain to extend network lifetime, and sequence models \cite{hochreiter1997lstm,cho2014gru,vaswani2017attention} can predict short-term trajectories.
+
+\begin{table*}[t]
+\centering
+\caption{Comparison of related work with TrustFed-IoV (\cmark: addressed, \pmark: partially or indirectly, \xmark: not addressed; Memory: trust or reputation persists across rounds).}
+\label{tab:lit}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{5.0cm}cccccc >{\raggedright\arraybackslash}p{4.4cm}}
+\toprule
+Work & \makecell{Trust /\\robust} & Memory & Privacy & \makecell{Compres-\\sion} & \makecell{Energy /\\mobility} & \makecell{Hier-\\archy} & Main limitation for the IoV \\
+\midrule
+FedAvg \cite{mcmahan2017fedavg} & \xmark & \xmark & \pmark & \pmark & \xmark & \xmark & assumes honest, connected clients \\
+FedProx, FedNova, SCAFFOLD, FedDyn \cite{li2020fedprox,wang2020fednova,karimireddy2020scaffold,acar2021feddyn} & \xmark & \xmark & \pmark & \xmark & \xmark & \xmark & honest clients, flat topology \\
+HierFAVG \cite{liu2020hierfavg} & \xmark & \xmark & \pmark & \pmark & \xmark & \cmark & no trust, energy or mobility \\
+FedCS \cite{nishio2019fedcs} & \xmark & \xmark & \pmark & \xmark & \pmark & \xmark & resources without battery or dwell time \\
+Lu et al. \cite{lu2020vcps} & \pmark & \xmark & \cmark & \xmark & \pmark & \pmark & no update-level poisoning defence \\
+Samarakoon et al. \cite{samarakoon2020urllc} & \xmark & \xmark & \pmark & \xmark & \pmark & \xmark & targets resource allocation \\
+Kang et al. \cite{kang2019reputation} & \cmark & \cmark & \pmark & \xmark & \pmark & \xmark & reputation not used in aggregation \\
+Krum, median, trimmed mean \cite{blanchard2017krum,yin2018median} & \cmark & \xmark & \xmark & \xmark & \xmark & \xmark & honest majority per group, plaintext \\
+FLTrust \cite{cao2021fltrust} & \cmark & \xmark & \xmark & \xmark & \xmark & \xmark & per-round score, plaintext updates \\
+SecAgg, DP-SGD \cite{bonawitz2017secagg,abadi2016dpsgd} & \xmark & \xmark & \cmark & \xmark & \xmark & \xmark & hides what defences must inspect \\
+DGC, QSGD, LAG \cite{lin2018dgc,alistarh2017qsgd,chen2018lag} & \xmark & \xmark & \xmark & \cmark & \xmark & \xmark & studied for honest, flat settings \\
+\textbf{TrustFed-IoV (this work)} & \cmark & \cmark & \cmark & \cmark & \cmark & \cmark & simulated data and network (Sec.~\ref{sec:limits}) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textit{Summary.} Table~\ref{tab:lit} shows that each problem has been studied, but largely in isolation, and four gaps remain. First, heterogeneity-aware algorithms assume honest clients, while robust rules are memoryless and assume an honest majority in every group, which small edge cohorts violate. Second, trust schemes use either network behaviour or update quality, rarely both, and use trust for selection rather than for weighting. Third, secure aggregation and differential privacy hide or blur the updates that robustness needs. Fourth, compression, energy and mobility are optimised separately, so their combined effect on accuracy, security and lifetime is unknown. TrustFed-IoV addresses the four gaps together.
+
+% ===========================================================================
+\section{The TrustFed-IoV Framework}\label{sec:method}
+
+\subsection{System Architecture}
+
+TrustFed-IoV organises the IoV as the four-tier hierarchy of Fig.~\ref{fig:architecture}. $V$ vehicles hold private data and train locally; they reach RSUs over V2I links and relay packets for each other over V2V links. The $R$ RSUs are clustered into $E$ regions by $k$-means, each served by an edge server that evaluates trust, aggregates its region and forwards one regional update. The cloud owns the global model, the server state of the FL algorithm, a clean root dataset of 200 samples that provides a reference update, and the test set. The default scenario has $V{=}40$, $R{=}8$ and $E{=}2$; collapsing the edge tier gives flat FL. A global round lasts 10~s of simulated time and follows Algorithm~\ref{alg:round}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{architecture.png}
+\caption{Four-tier architecture of TrustFed-IoV.}
+\label{fig:architecture}
+\end{figure}
+
+\begin{algorithm}[t]
+\refstepcounter{algorithm}\label{alg:round}
+\footnotesize
+\hrule\vspace{2pt}
+\textbf{Algorithm 1:} One global round of TrustFed-IoV\vspace{2pt}
+\hrule\vspace{3pt}
+\textbf{Input:} global model $\mathbf{w}$, trust $\{T_i\}$, root dataset $\mathcal{D}_0$
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item Advance mobility, battery drain and V2V relaying for one round.
+\item For every vehicle $i$: predict stability $S_i$ \eqref{eq:stability}, compute energy score $E_i$ \eqref{eq:energy}.
+\item $\mathcal{C} \leftarrow$ alive, covered vehicles with battery $b_i \ge 0.15$; drop those with $T_i < T_{\mathrm{th}}$.
+\item Select $\lceil \phi |\mathcal{C}| \rceil$ vehicles by $\epsilon$-greedy Gumbel-top-$k$ on $s_i$ \eqref{eq:selscore}.
+\item Cloud trains reference update $\Delta_0$ on $\mathcal{D}_0$.
+\item \textbf{for each} edge $e$ \textbf{in parallel}:
+  \begin{enumerate}\setlength{\itemsep}{1pt}
+  \item Selected vehicles download $\mathbf{w}$, train, apply DP and compression; uploads may fail.
+  \item Edge receives $\Delta_i$ (or sketch $\mathbf{S}\Delta_i$ under secure aggregation), computes quality $\hat q_i$ \eqref{eq:quality}, updates $T_i$ \eqref{eq:raw}--\eqref{eq:ema}.
+  \item Edge computes weights $w_i$ \eqref{eq:weight} and clip factors $s_i$ \eqref{eq:clip}; $\Delta_e \leftarrow \sum_i w_i s_i \Delta_i$ (as a masked sum under secure aggregation).
+  \end{enumerate}
+\item Cloud applies the server rule of the FL algorithm to $\{\Delta_e\}$ and evaluates $\mathbf{w}$.
+\item Unobserved vehicles drift towards the trust prior (forgiveness).
+\end{enumerate}
+\vspace{-2pt}\hrule
+\end{algorithm}
+
+\subsection{Network, Energy and Data Model}
+
+\textit{Mobility and channel.} Vehicles follow a Manhattan model on a $2\times2$~km grid with 250~m blocks, turn at intersections with probabilities $(0.25, 0.5, 0.25)$ and cruise at 8--22~m/s with a mean-reverting speed. An RSU covers 350~m. The V2I channel uses log-distance path loss with exponent 2.7 and 4~dB log-normal shadowing at 5.9~GHz, 23~dBm transmit power and $-95$~dBm noise; the rate is the Shannon capacity of a 10~MHz channel capped at 27~Mbit/s. Transfers are split into 1500-byte packets sent with stop-and-wait ARQ (at most four attempts) and a logistic packet-success curve in SNR. A transfer fails if a packet exhausts its retries, the vehicle leaves coverage before the last packet (its position is extrapolated over the training time), or its battery runs out. Malicious vehicles forward only 30\% of the V2V packets they are asked to relay.
+
+\textit{Energy.} Each on-board unit has a 3000~J battery that starts at 5--100\% charge and a CPU at 1--3~GHz. Training costs $E^{\mathrm{cmp}}_i = \kappa C_i f_i^2$ with $C_i$ proportional to model size, local samples and epochs; radio energy is $(P_{tx}/\eta_{\mathrm{PA}} + P_c)$ times airtime, and a baseline draw of 0.5--1~W runs throughout. A vehicle below 15\% battery cannot be selected.
+
+\textit{Data and models.} Because no public dataset pairs driving-behaviour labels with mobility and network conditions, the framework generates 12\,000 windows of 12 time steps of 8 telemetry signals (speed, acceleration, brake, steering, jerk, RPM, lane offset, headway) from class-specific physical processes for four behaviours: normal, aggressive, drowsy and distracted. Classes overlap by design. 20\% is held out for testing, and the rest is split over vehicles with Dirichlet($\alpha{=}0.5$) label skew. Each vehicle reports a data-quality score $D_i = 0.5\min(n_i/n_{\max},1) + 0.5\,H(\mathbf{y}_i)/\log C$ from its size and label entropy. The default local model is an MLP with about 21k parameters; a 1D-CNN, an LSTM and a small Transformer are also available.
+
+\textit{Threat model.} A random 30\% of the vehicles is malicious, skips DP and runs one of five attacks with scale $s{=}5$: label flipping ($y \rightarrow C{-}1{-}y$), Gaussian noise matched to honest statistics, sign flipping ($-s\Delta_i$), scaling ($s\Delta_i$) and free riding (no training, near-zero noise, a fivefold claimed sample count and $D_i{=}1$). RSUs, edges and cloud are honest-but-curious, and the root dataset is unknown to the attacker.
+
+\subsection{Multi-Factor Trust Evaluation}\label{sec:trust}
+
+Each vehicle has trust $T_i \in [0,1]$, initialised at 0.5. Five factors in $[0,1]$ feed it: forwarding $f^{\mathrm{fwd}}_i$, a beta reputation \cite{josang2002beta} $(s{+}1)/(n{+}2)$ of relayed V2V packets with counts decayed by 0.97 per second; model quality $q_i$; upload reliability $f^{\mathrm{rel}}_i$, a beta reputation of V2I transfers; mobility stability $S_i$; and participation $f^{\mathrm{par}}_i = \min(1, c_i/(r\bar\rho))$, the selection count relative to the fleet-wide selection rate $\bar\rho$ after $r$ rounds.
+
+\textit{Model quality.} Following FLTrust \cite{cao2021fltrust}, the cloud's reference update $\Delta_0$ anchors a direction score, and a magnitude-consistency term penalises norms far from the cohort median $\rho$:
+\begin{equation}
+\hat q_i = \mathrm{ReLU}\big(\cos(\Delta_i, \Delta_0)\big)\, \exp\!\Big(-\max\big(0, \big|\ln\tfrac{\lVert\Delta_i\rVert}{\rho}\big| - \ln\tau\big)\Big),
+\label{eq:quality}
+\end{equation}
+with tolerated norm ratio $\tau{=}2$. Sign-flipped and random updates score zero; scaled and near-zero (free-rider) updates are penalised. Because honest non-IID updates have only moderate cosine similarity, the edge normalises by its cohort, $\tilde q_i = \min(1, \hat q_i / (0.5\,\mathrm{median}_{j:\hat q_j>0}\hat q_j))$, and accumulates $q_i \leftarrow 0.5\,q_i + 0.5\,\tilde q_i$ so that one atypical honest update cannot trip the gate.
+
+\textit{Raw trust, quality gate and asymmetric smoothing.} The raw trust is a weighted sum in which model quality dominates,
+\begin{equation}
+r_i = 0.15 f^{\mathrm{fwd}}_i + 0.40\, q_i + 0.15 f^{\mathrm{rel}}_i + 0.15 S_i + 0.15 f^{\mathrm{par}}_i,
+\label{eq:raw}
+\end{equation}
+and is gated by quality so that good networking cannot compensate for poisoned updates:
+\begin{equation}
+r_i \leftarrow r_i \cdot \min(1, q_i / q_{\mathrm{crit}}), \qquad q_{\mathrm{crit}} = 0.15.
+\label{eq:gate}
+\end{equation}
+Trust is then smoothed asymmetrically:
+\begin{equation}
+T_i \leftarrow \lambda T_i + (1-\lambda) r_i, \qquad \lambda = \begin{cases} 0.6 & r_i \ge T_i,\\ 0.36 & r_i < T_i, \end{cases}
+\label{eq:ema}
+\end{equation}
+so misbehaviour lowers trust faster than good behaviour restores it, which limits on-off attacks. A failed download or upload costs 0.05. An unobserved vehicle drifts back by $T_i \leftarrow T_i + 0.03(0.5 - T_i)$ when below the prior, so that a vehicle penalised by bad channel luck can be re-evaluated; this forgiveness is withheld when its accumulated quality is below $q_{\mathrm{crit}}$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{trust.png}
+\caption{Multi-factor trust evaluation: five factors, a quality gate and asymmetric smoothing produce the trust used for selection and aggregation.}
+\label{fig:trust}
+\end{figure*}
+
+\subsection{Energy Awareness and Mobility Prediction}
+
+The energy-awareness score combines residual battery $b_i$, CPU frequency, mobility stability and mean SNR to the nearest RSU:
+\begin{equation}
+E_i = 0.4\, b_i + 0.2\min\!\big(1, \tfrac{f_i}{f_{\max}}\big) + 0.2\, S_i + 0.2\, \mathrm{clip}\!\big(\tfrac{\mathrm{SNR}_i}{30\,\mathrm{dB}}, 0, 1\big).
+\label{eq:energy}
+\end{equation}
+A GRU (default), LSTM \cite{hochreiter1997lstm,cho2014gru} or Transformer \cite{vaswani2017attention} predicts the next ten 1-s positions from the last five observations $[x, y, v_x, v_y]$, as a residual over constant-velocity (CV) extrapolation; it is trained on a 60~s warm-up. With $\delta_i$ the number of consecutive predicted steps inside the current RSU's coverage and horizon $H{=}10$,
+\begin{equation}
+S_i = \min(1, \delta_i / H),
+\label{eq:stability}
+\end{equation}
+and $S_i{=}0$ for uncovered vehicles.
+
+\subsection{Client Selection}
+
+Among eligible vehicles above the trust threshold $T_{\mathrm{th}}{=}0.35$, the selection score is
+\begin{equation}
+s_i = \frac{\alpha T_i + \beta E_i + \omega S_i}{\alpha + \beta + \omega}, \qquad \alpha{=}0.5,\ \beta{=}0.2,\ \omega{=}0.2.
+\label{eq:selscore}
+\end{equation}
+A fraction $\phi{=}0.5$ of the candidates is selected. A Binomial($M$, 0.1) share of the $M$ slots is filled uniformly at random ($\epsilon$-greedy exploration), and the rest is sampled without replacement with probability $\propto \exp(s_i/0.1)$ using the Gumbel-top-$k$ trick, so new or unlucky vehicles are not starved.
+
+\subsection{Trust-Weighted Aggregation}
+
+For each received update the edge computes
+\begin{equation}
+\tilde w_i = \begin{cases} \alpha T_i + \beta E_i + \gamma D_i & T_i \ge T_{\mathrm{th}} \text{ and } \hat q_i > 10^{-3},\\ 0 & \text{otherwise,} \end{cases}
+\label{eq:weight}
+\end{equation}
+with $\gamma{=}0.3$, normalises $w_i = \tilde w_i/\sum_j \tilde w_j$, and clips every update to the cohort's median norm:
+\begin{equation}
+s_i = \min\!\Big(1, \frac{\mathrm{median}_j \lVert\Delta_j\rVert}{\lVert\Delta_i\rVert}\Big), \qquad \Delta_e = \sum_{i\in\mathcal{P}_e} w_i\, s_i\, \Delta_i.
+\label{eq:clip}
+\end{equation}
+An update that points away from the reference therefore receives zero weight even if its sender's long-term trust is still above the threshold, and an attacker with non-zero weight can shift the aggregate by at most $w_i$ times the median norm. The cloud combines regional updates weighted by the samples of \emph{accepted} vehicles only, so over-claiming free riders cannot inflate a region, and applies the server rule of FedAvg, FedProx, FedNova, FedDyn or SCAFFOLD \cite{mcmahan2017fedavg,li2020fedprox,wang2020fednova,acar2021feddyn,karimireddy2020scaffold}. FedNova's step normalisation is applied per edge, and client state (FedDyn, SCAFFOLD) is committed only when the update is accepted. The edge can instead run FedAvg, the median, the trimmed mean or Multi-Krum as baselines.
+
+\subsection{Sketch-Based Secure Aggregation}
+
+The trust module needs per-vehicle quality scores and norms, but secure aggregation hides individual updates. TrustFed-IoV resolves the conflict with the two-phase protocol of Fig.~\ref{fig:secagg}. \textit{Phase~1:} each participant uploads a 128-dimensional Johnson--Lindenstrauss sketch \cite{johnson1984jl} $\mathbf{z}_i = \mathbf{S}\Delta_i$, with $\mathbf{S}$ a public Gaussian matrix seeded by the round. Random projection approximately preserves norms and angles, so the edge evaluates \eqref{eq:quality} and \eqref{eq:clip} between $\mathbf{z}_i$ and $\mathbf{S}\Delta_0$ without seeing any update. \textit{Phase~2:} the edge updates trust, returns $(w_i, s_i)$, and each vehicle uploads $\mathbf{y}_i = w_i s_i \Delta_i + \mathbf{m}_i$ with the pairwise mask
+\begin{equation}
+\mathbf{m}_i = \sum_{j\in\mathcal{G}, j>i} \mathrm{PRG}(k_{ij}) - \sum_{j\in\mathcal{G}, j<i} \mathrm{PRG}(k_{ij}),
+\label{eq:mask}
+\end{equation}
+where $k_{ij}$ comes from Diffie--Hellman key agreement \cite{bonawitz2017secagg}. The masks cancel in the group sum. Each secret key is Shamir-shared \cite{shamir1979share} with threshold $t = \max(3, \lceil 0.6|\mathcal{G}|\rceil)$, so the dangling masks of a vehicle that drops after phase~1 are removed by interpolation. Groups are formed per RSU, merged when smaller than three, and a sum is released only if at least three members survive. Vehicles rejected on their sketch never upload the full masked update.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\columnwidth]{secure_aggregation.png}
+\caption{Two-phase sketch-based secure aggregation with pairwise masks and Shamir secret sharing.}
+\label{fig:secagg}
+\end{figure}
+
+\subsection{Differential Privacy}
+
+Honest vehicles clip their update to norm $C$ and add Gaussian noise $\mathcal{N}(0, \sigma_i^2\mathbf{I})$ \cite{abadi2016dpsgd}. Without secure aggregation each vehicle adds $\sigma_i = \sigma C$ (local DP, LDP). Under secure aggregation every released sum contains at least three vehicles, so $\sigma_i = \sigma C/\sqrt{3}$ suffices for each observed sum to carry noise $\sigma C$ (distributed DP, SA+DP); trust weights then act as a binary gate. Since trust-based selection is not uniform sampling, no subsampling amplification is claimed. After $K$ compositions the guarantee at $\delta = 10^{-5}$ is \cite{mironov2017rdp,canonne2020discrete}
+\begin{equation}
+\varepsilon = \min_{\alpha \in \{2,\dots,256\}} \Big( \frac{K\alpha}{2\sigma^2} + \ln\!\big(1 - \tfrac{1}{\alpha}\big) - \frac{\ln\delta + \ln\alpha}{\alpha - 1} \Big),
+\label{eq:rdp}
+\end{equation}
+a per-vehicle worst case. Empirical leakage is measured with a loss-threshold membership-inference attack \cite{yeom2018mia}, reported as ROC-AUC (0.5 means no leakage).
+
+\subsection{Communication Compression}
+
+Uploads can be compressed by top-$k$ sparsification \cite{stich2018sparsified} (10\% of coordinates as index--value pairs), unbiased stochastic $b$-bit quantisation \cite{alistarh2017qsgd} ($b{=}8$, per-tensor scale), or both. Error feedback keeps the residual $\mathbf{e}_i \leftarrow (\Delta_i + \mathbf{e}_i) - \mathcal{Q}(\Delta_i + \mathbf{e}_i)$ for the next round. Adaptive frequency, inspired by LAG \cite{chen2018lag}, skips an upload whose norm is below half of the fleet-wide moving average, or below average when the SNR is under 5~dB, for at most two consecutive rounds.
+
+\subsection{Implementation}
+
+TrustFed-IoV is an installable Python package built on PyTorch \cite{paszke2019pytorch} that runs on a CPU. It is organised into simulation, data, models, FL, security and evaluation modules; every experiment is a YAML configuration that can inherit from a base file and be overridden from the command line. All randomness flows from the configuration seed, so runs with the same seed and package versions reproduce identical metric files. A suite of 137 unit and end-to-end tests and two smoke experiments run in continuous integration on Python 3.10--3.12.
+
+% ===========================================================================
+\section{Experimental Evaluation}\label{sec:eval}
+
+\subsection{Setup}
+
+All experiments use the default scenario of Table~\ref{tab:params}: 30 global rounds, half of the eligible vehicles per round, FedAvg as server rule, the MLP, trust- and energy-aware selection with a GRU predictor and trust-weighted hierarchical aggregation; each variant changes only the setting named. Every configuration is run with seeds 42--46 and reported as mean $\pm$ standard deviation. The headline metric is the mean test accuracy over the last five rounds (last-5 accuracy). Attack resilience is last-5 accuracy under attack divided by the clean last-5 accuracy of the same defence and seed; a malicious vehicle is detected if its final trust is below 0.35. Differences smaller than one standard deviation are treated as indistinguishable.
+
+\begin{table}[t]
+\centering
+\caption{Default simulation and learning parameters.}
+\label{tab:params}
+\footnotesize
+\begin{tabular}{ll}
+\toprule
+Parameter & Value \\
+\midrule
+Vehicles / RSUs / edges & 40 / 8 / 2 \\
+Map, block, RSU range & 2000\,m$^2$ grid, 250\,m, 350\,m \\
+Speed, round duration & 8--22\,m/s, 10\,s \\
+Bandwidth, carrier, max rate & 10\,MHz, 5.9\,GHz, 27\,Mbit/s \\
+Battery, initial charge, CPU & 3000\,J, 5--100\%, 1--3\,GHz \\
+Dataset & 12\,000 windows, $12\times8$, 4 classes \\
+Partition, root dataset & Dirichlet $\alpha{=}0.5$, 200 samples \\
+Rounds, clients per round & 30, 50\% of eligible \\
+Local training & 1 epoch, batch 32, SGD lr 0.05 \\
+$\alpha, \beta, \gamma$; $T_{\mathrm{th}}$; trust EMA & 0.5, 0.2, 0.3; 0.35; 0.6 \\
+Attackers, attack scale & 30\%, 5 \\
+DP clip, $\delta$ & 1.0 (0.5 in Sec.~\ref{sec:privacy}), $10^{-5}$ \\
+Top-$k$ ratio, quantisation & 0.1, 8 bits \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Robustness Against Poisoning}
+
+The baselines use random selection without mobility awareness, as is common in the literature; TrustFed-IoV uses its full pipeline, and all defences share the hierarchical topology. Table~\ref{tab:attacks} reports last-5 accuracy and Fig.~\ref{fig:attacks} the per-round curves.
+
+\begin{table*}[t]
+\centering
+\caption{Last-5 accuracy with 30\% malicious vehicles (mean $\pm$ std over five seeds), resilience of TrustFed-IoV, and its detection precision / recall.}
+\label{tab:attacks}
+\footnotesize
+\begin{tabular}{lcccccc}
+\toprule
+Attack & FedAvg & Median & Multi-Krum & \textbf{TrustFed-IoV} & Resilience (TrustFed / best baseline) & Detection P / R \\
+\midrule
+None (clean) & 0.775 $\pm$ 0.040 & 0.755 $\pm$ 0.044 & \textbf{0.776 $\pm$ 0.040} & 0.771 $\pm$ 0.026 & -- & -- \\
+Label flip & 0.637 $\pm$ 0.140 & 0.639 $\pm$ 0.112 & 0.683 $\pm$ 0.082 & \textbf{0.776 $\pm$ 0.018} & 0.99 / 0.88 & 0.93 / 0.68 \\
+Sign flip & 0.313 $\pm$ 0.092 & 0.314 $\pm$ 0.090 & 0.347 $\pm$ 0.131 & \textbf{0.779 $\pm$ 0.027} & 1.00 / 0.45 & 0.96 / 0.65 \\
+Gaussian noise & 0.736 $\pm$ 0.036 & 0.726 $\pm$ 0.017 & 0.753 $\pm$ 0.021 & \textbf{0.784 $\pm$ 0.020} & 1.00 / 0.97 & 0.91 / 0.70 \\
+Scaling & 0.757 $\pm$ 0.058 & 0.756 $\pm$ 0.024 & \textbf{0.784 $\pm$ 0.025} & 0.775 $\pm$ 0.038 & 0.99 / 0.98 & 0.00 / 0.00 \\
+Free rider & 0.684 $\pm$ 0.037 & 0.649 $\pm$ 0.038 & 0.737 $\pm$ 0.022 & \textbf{0.770 $\pm$ 0.009} & 0.98 / 0.95 & 0.91 / 0.78 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{attack_panels.png}
+\caption{Test accuracy per round under each attack (30\% malicious vehicles), mean and standard deviation over five seeds.}
+\label{fig:attacks}
+\end{figure*}
+
+Without attackers the four defences are indistinguishable (0.755--0.776), so the trust machinery costs no clean accuracy. Sign flipping separates them most clearly: FedAvg, the median and Multi-Krum collapse to 0.313--0.347, barely above the 0.25 of random guessing, and never recover, while TrustFed-IoV retains 0.779 $\pm$ 0.027. The failure of the robust rules is explained by cohort size: each edge aggregates only a handful of vehicles per round, and with 30\% attackers and random selection the honest-majority assumption is often violated within a cohort. TrustFed-IoV compares every update with the root reference and accumulates evidence across rounds, so a round in which attackers form a local majority does not corrupt the model. Under label flipping the baselines reach 0.64--0.68 with large variance, against 0.776 $\pm$ 0.018; the attack steers 22.7\%, 21.6\% and 19.6\% of test predictions to the flipped label for FedAvg, median and Krum, but only 5.6\% $\pm$ 1.0\% for TrustFed-IoV. TrustFed-IoV also leads under free riding and Gaussian noise. Under scaling, Multi-Krum is marginally ahead (0.784 vs.\ 0.775, within one standard deviation); the attacker scales an honestly trained update, so the direction is correct, and median-norm clipping removes the extra magnitude. TrustFed-IoV keeps 98--100\% of its clean accuracy under every attack, while the baselines lose up to 60\%.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{trust_evolution.png}
+\caption{Mean trust of honest (solid) and malicious (dashed) vehicles per round for each attack; the dashed horizontal line is the exclusion threshold 0.35.}
+\label{fig:trustevo}
+\end{figure*}
+
+Detection is conservative: precision is 0.91--0.96, so honest vehicles are rarely excluded, and recall is 0.65--0.78. Fig.~\ref{fig:trustevo} shows why. Honest trust rises to about 0.68--0.71, while malicious trust declines steadily and approaches the threshold near the end of the run, slowed by asymmetric smoothing and forgiveness. Undetected attackers are nevertheless neutralised, because \eqref{eq:weight} gives zero weight to any update that points away from the reference, whatever its sender's trust. Detection and neutralisation are separate effects, and accuracy depends on the latter. Scaling attackers are not flagged at all (their trust rises with the honest vehicles) because their updates are benign in direction and clipped in magnitude. Their low forwarding rate lowers the combined packet delivery ratio from about 0.92 to 0.81 for all defences.
+
+\subsection{FL Algorithms, Compression and Privacy}
+
+\begin{table}[t]
+\centering
+\caption{FL algorithms within TrustFed-IoV (no attack).}
+\label{tab:algos}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Algorithm & Acc (last 5) & Rounds to 0.80 & Upload (MB) \\
+\midrule
+FedAvg & 0.771 $\pm$ 0.026 & 26.0 $\pm$ 6.7 & 24.68 \\
+FedProx & 0.773 $\pm$ 0.028 & 26.0 $\pm$ 6.7 & 24.65 \\
+FedNova & 0.784 $\pm$ 0.010 & 25.2 $\pm$ 5.9 & 24.60 \\
+\textbf{FedDyn} & \textbf{0.809 $\pm$ 0.010} & \textbf{13.6 $\pm$ 2.9} & 24.78 \\
+SCAFFOLD & 0.760 $\pm$ 0.023 & 26 (1 of 5 seeds) & 49.43 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Algorithms.} Table~\ref{tab:algos} replaces only the server rule. FedDyn is best, at 0.809 $\pm$ 0.010, and reaches 0.80 in 13.6 rounds, about half the rounds of FedAvg, at no extra communication; its regulariser counters the drift induced by the Dirichlet partition. FedNova mainly reduces variance, and FedProx equals FedAvg because one local epoch with $\mu{=}0.01$ leaves the proximal term little to do. SCAFFOLD doubles the upload with its control variates and, with one local epoch and trust-filtered participation, its variate estimates are too noisy to help.
+
+\begin{table}[t]
+\centering
+\caption{Upload compression (no attack).}
+\label{tab:compression}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Method & Upload (MB) & Reduction & Acc (last 5) \\
+\midrule
+None (32-bit) & 24.68 $\pm$ 1.71 & 1.0$\times$ & 0.771 $\pm$ 0.026 \\
+Top-$k$ (10\%) & 4.96 $\pm$ 0.28 & 5.0$\times$ & 0.782 $\pm$ 0.023 \\
+8-bit quantisation & 6.23 $\pm$ 0.39 & 4.0$\times$ & 0.782 $\pm$ 0.021 \\
+Top-$k$ + quant. & 3.08 $\pm$ 0.16 & 8.0$\times$ & 0.765 $\pm$ 0.017 \\
+\textbf{+ adaptive freq.} & \textbf{2.18 $\pm$ 0.13} & \textbf{11.3$\times$} & 0.772 $\pm$ 0.016 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Compression.} Table~\ref{tab:compression} shows that top-$k$, quantisation and adaptive frequency together cut the upload from 24.68 to 2.18~MB, a factor of 11.3, with accuracy (0.772) indistinguishable from the uncompressed model; error feedback is what keeps aggressive sparsification harmless. Total traffic falls less, from 51.3 to 29.1~MB, because the global model is broadcast uncompressed. Shorter transfers also raise the V2I delivery ratio from 0.908 to 0.926--0.932.
+
+\begin{table}[t]
+\centering
+\caption{Privacy settings (no attack; DP clip $C = 0.5$).}
+\label{tab:privacy}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Setting & Acc (last 5) & $\varepsilon$ & MIA AUC \\
+\midrule
+No privacy & 0.771 $\pm$ 0.026 & -- & 0.501 \\
+Secure aggregation & 0.774 $\pm$ 0.027 & -- & 0.498 \\
+LDP, $\sigma{=}0.1$ & 0.710 $\pm$ 0.033 & 3010 & 0.503 \\
+LDP, $\sigma{=}0.3$ & 0.578 $\pm$ 0.024 & 343 & 0.496 \\
+SA+DP, $\sigma{=}0.1$ & 0.759 $\pm$ 0.011 & 3010 & 0.505 \\
+SA+DP, $\sigma{=}0.3$ & 0.644 $\pm$ 0.027 & 343 & 0.496 \\
+SA+DP, $\sigma{=}1.0$ & 0.398 $\pm$ 0.065 & 40 & 0.509 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Privacy.}\label{sec:privacy} Secure aggregation is free in accuracy (Table~\ref{tab:privacy}) and even reduces upload by 29\% (24.68 to 17.57~MB) because vehicles rejected on their sketch never send the full update. At equal budget, distributed DP is clearly more accurate than local DP: 0.759 vs.\ 0.710 at $\varepsilon = 3010$ and 0.644 vs.\ 0.578 at $\varepsilon = 343$, thanks to the $\sqrt{3}$ smaller per-vehicle noise. The budgets themselves are large; with about ten participants per round, single-digit $\varepsilon$ would require more noise than the model tolerates, so meaningful formal guarantees need larger cohorts. The membership-inference AUC is 0.49--0.51 in every setting, including no protection, which indicates little overfitting rather than proof of privacy.
+
+\subsection{Selection, Hierarchy and Local Models}
+
+Without attackers, all six selection policies reach 0.771--0.790 accuracy, within about one standard deviation. Their effect is on transfer reliability: random and trust-only selection achieve a V2I delivery ratio of 0.860 and 0.864, while every policy that uses predicted stability and channel quality reaches 0.902--0.908, because it avoids vehicles about to leave coverage. On the regular Manhattan grid, the CV predictor matches the GRU (0.908 both). Energy-aware selection keeps the most vehicles operational at the end of training (26.0 vs.\ 24.2 for random), a modest effect at $\beta = 0.2$.
+
+With one edge round per cloud round, hierarchical and flat FL are indistinguishable in accuracy (0.771 vs.\ 0.785), traffic and latency, so the edge tier, which enables per-region trust and secure aggregation, costs nothing. Two edge rounds raise accuracy to 0.822 $\pm$ 0.019, the best of all configurations, and reach 0.80 in 16.2 instead of about 26 rounds, at 1.81$\times$ the traffic, 1.38$\times$ the energy, twice the latency and 19.4 instead of 25.2 operational vehicles at the end.
+
+Among local models, the MLP, 1D-CNN and Transformer reach similar accuracy (0.771, 0.788, 0.780). The CNN, with about a fifth of the MLP's parameters, transmits 4.6$\times$ less data (11.2 vs.\ 51.3~MB), uses 44\% less energy and keeps 29.2 vehicles operational, the best of all experiments; the LSTM lags at 0.642. Model size therefore dominates the communication and energy cost of the federation.
+
+\subsection{Discussion and Limitations}\label{sec:limits}
+
+A practical deployment would combine the efficient elements, a compact model, compressed uploads, FedDyn and secure aggregation, and spend part of the savings on extra edge rounds where accuracy matters more than lifetime. Several limitations apply. The dataset, mobility and channel are simulated, so the results support relative comparisons rather than absolute claims, and the CV--GRU parity is likely specific to grid mobility. With 40 vehicles and five seeds, differences of one or two points are not resolved. The baselines use random selection, so part of the network-metric gap is due to selection, although the accuracy gaps under attack far exceed the effect of selection alone. Only non-adaptive attacks are evaluated; attackers that align poisoned updates with the reference direction or behave honestly until trusted are not, and the root dataset is assumed clean. Finally, secure aggregation uses real-valued masks, sketch--mask consistency is assumed rather than enforced, and SCAFFOLD control variates are sent in plaintext.
+
+% ===========================================================================
+\section{Conclusion and Future Scope}\label{sec:conclusion}
+
+This paper presented TrustFed-IoV, a hierarchical FL framework for the IoV in which persistent multi-factor trust, energy and mobility awareness, sketch-based secure aggregation, distributed differential privacy and communication compression operate in one pipeline. In a packet-level simulation over five seeds, it kept 98--100\% of its clean accuracy under five poisoning attacks, retained 0.779 accuracy under sign flipping where FedAvg, median and Multi-Krum fell to 0.31--0.35, cut label-flip poisoning success about fourfold, reduced upload volume 11.3-fold without accuracy loss, and raised the V2I delivery ratio from 0.860 to 0.908 through mobility-aware selection. Secure aggregation cost no accuracy, and distributed DP under secure aggregation was consistently more accurate than local DP at the same budget.
+
+Future work will evaluate the framework on real driving datasets and traces from coupled traffic and network simulators; move secure aggregation to finite-field arithmetic and bind sketches to masked updates with commitments or zero-knowledge proofs; study privacy at the scale of thousands of participants per round, where differential privacy yields meaningful budgets; harden trust against adaptive, colluding and backdoor attackers \cite{bagdasaryan2020backdoor}; learn the trust and aggregation weights online; add personalised FL and further IoV tasks such as trajectory prediction and intrusion detection; and deploy on embedded on-board units to measure real energy and latency.
+
+\section*{Code and Data Availability}
+
+The complete source code of TrustFed-IoV, the configuration of every experiment, the per-round metrics and per-seed summaries behind all tables and figures, and the exact software environment are openly available under the MIT License at \url{https://github.com/Circuit-Overtime/trustfed-iov} \cite{trustfed2026code}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references,software}
+
+\end{document}

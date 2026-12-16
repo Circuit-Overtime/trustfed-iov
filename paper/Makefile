@@ -1,6 +1,6 @@
 PY ?= ../.venv/bin/python
 
-.PHONY: all figures docx slides pdf clean
+.PHONY: all figures docx slides ieee pdf clean
 
 all: figures docx
 
@@ -12,6 +12,10 @@ docx:
 
 slides:
 	$(PY) slides/build_slides.py
+
+# IEEE two-column paper -> build/ieee/trustfed-iov.pdf
+ieee:
+	cd ieee && BIBINPUTS=$(CURDIR)/ieee:$(CURDIR): TEXINPUTS=$(CURDIR)/ieee: latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=../build/ieee trustfed-iov.tex
 
 # LaTeX version (pdflatex + bibtex), e.g. for Overleaf-style output
 pdf:
