@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrustFed-IoV: Final Project Presentation</title>
+<!--
+  Project presentation in the department's slide format (4:3, Century Schoolbook,
+  JIS logo top-right, numbered orange circle bottom-right).
+
+  View:   open in a browser; arrow keys / PageUp / PageDown move between slides, "p" toggles
+          the overview. Each slide's speaker notes are in its <aside class="notes">.
+  Build:  python paper/slides/build_slides.py  ->  paper/build/slides/TrustFed-IoV.pptx + .pdf
+  Every <section class="slide"> is one 960 x 720 px slide (10 in x 7.5 in).
+-->
+<style>
+  :root {
+    --orange: #F47B2A;
+    --orange-soft: #FDE7D8;
+    --peach: #F8C8A8;
+    --slate: #4B5468;
+    --ink: #2B2F38;
+    --muted: #6B7280;
+    --line: #E5E7EB;
+    --good: #1F7A4D;
+    --bad: #B42318;
+    --serif: "Century Schoolbook", "TeX Gyre Schola", "C059", "New Century Schoolbook", Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #d9dce1; }
+  body { font-family: var(--serif); color: var(--ink); }
+
+  /* ---------- slide frame ---------- */
+  .slide {
+    position: relative; width: 960px; height: 720px; overflow: hidden;
+    background: #fff; margin: 24px auto; box-shadow: 0 4px 18px rgba(0,0,0,.18);
+    page-break-after: always;
+  }
+  body.render { background: #fff; }
+  body.render .slide { margin: 0; box-shadow: none; display: none; }
+  body.render .slide.active { display: block; }
+  body.present .slide { display: none; margin: 0 auto; }
+  body.present .slide.active { display: block; }
+
+  aside.notes { display: none; }
+  .logo { position: absolute; top: 9px; right: 20px; width: 92px; }
+  .stripes { position: absolute; top: 0; right: 0; width: 34px; height: 720px; }
+  .stripes i { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--peach); }
+  .stripes i:nth-child(1) { right: 26px; opacity: .55; }
+  .stripes i:nth-child(2) { right: 16px; width: 6px; opacity: .8; }
+  .stripes i:nth-child(3) { right: 4px; width: 2px; opacity: .6; }
+  .side-label {
+    position: absolute; right: 44px; top: 120px; writing-mode: vertical-rl;
+    font-size: 11px; letter-spacing: .5px; color: var(--muted);
+  }
+  .num {
+    position: absolute; right: 52px; bottom: 26px; width: 40px; height: 40px; border-radius: 50%;
+    background: var(--orange); color: #fff; font-size: 15px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+  }
+  h1.title {
+    position: absolute; left: 56px; top: 44px; right: 150px; margin: 0;
+    font-size: 32px; font-variant: small-caps; font-weight: bold; color: var(--slate); line-height: 1.1; white-space: nowrap;
+  }
+  .kicker { position: absolute; left: 58px; top: 92px; font-size: 15px; color: var(--orange); font-style: italic; }
+  .body { position: absolute; left: 56px; right: 100px; top: 132px; bottom: 60px; font-size: 17px; line-height: 1.38; }
+
+  /* ---------- building blocks ---------- */
+  ul.dots { list-style: none; margin: 0; padding: 0; }
+  ul.dots li { position: relative; padding-left: 24px; margin-bottom: 9px; }
+  ul.dots li::before {
+    content: ""; position: absolute; left: 2px; top: 8px; width: 9px; height: 9px;
+    border: 2px solid var(--orange); border-radius: 50%;
+  }
+  .grid { display: grid; gap: 14px; }
+  .g2 { grid-template-columns: 1fr 1fr; }
+  .g3 { grid-template-columns: 1fr 1fr 1fr; }
+  .card { background: #FAFAFB; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .card.tint { background: var(--orange-soft); border-color: #F9D2B8; }
+  .card h3 { margin: 0 0 4px; font-size: 16px; color: var(--slate); display: flex; align-items: center; gap: 8px; }
+  .card p { margin: 0; font-size: 14px; line-height: 1.33; color: #3B4150; }
+  .badge {
+    flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--orange); color: #fff;
+    font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .stat { text-align: center; }
+  .stat b { display: block; font-size: 46px; color: var(--orange); line-height: 1.05; }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .stat.dark b { color: var(--slate); }
+  .fig { display: block; margin: 0 auto; max-width: 100%; }
+  .cap { text-align: center; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .note-line { font-size: 13px; color: var(--muted); font-style: italic; }
+  table.t { border-collapse: collapse; width: 100%; font-size: 14px; }
+  table.t th { background: var(--slate); color: #fff; font-weight: bold; padding: 6px 8px; text-align: center; }
+  table.t td { padding: 5px 8px; text-align: center; border-bottom: 1px solid var(--line); }
+  table.t td:first-child, table.t th:first-child { text-align: left; }
+  table.t tr.hl td { background: var(--orange-soft); font-weight: bold; }
+  .good { color: var(--good); font-weight: bold; }
+  .bad { color: var(--bad); font-weight: bold; }
+  .yes { color: var(--good); font-weight: bold; }
+  .no { color: #9CA3AF; }
+  .part { color: #B7791F; }
+  .eq {
+    font-size: 17px; background: #F3F4F6; border-radius: 8px; padding: 8px 12px; text-align: center;
+    font-style: italic; margin: 6px 0 10px;
+  }
+  .flow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .flow .step { background: var(--orange-soft); border: 1px solid #F9D2B8; border-radius: 18px; padding: 5px 11px; font-size: 14px; }
+  .flow .arr { color: var(--orange); font-weight: bold; }
+
+  /* ---------- title slide ---------- */
+  .title-deco { position: absolute; left: 0; top: 0; width: 170px; height: 720px; }
+  .title-deco .bar { position: absolute; top: 0; bottom: 0; background: var(--peach); }
+  .title-deco .c { position: absolute; border-radius: 50%; background: var(--orange); }
+  .tslide h1 {
+    position: absolute; left: 190px; right: 130px; top: 40px; margin: 0; font-size: 28px; line-height: 1.16;
+    color: var(--slate); font-variant: small-caps; font-weight: bold;
+  }
+  .tslide .sub { position: absolute; left: 192px; top: 196px; font-size: 16px; font-style: italic; color: var(--orange); }
+  .tslide .who { position: absolute; right: 70px; top: 236px; width: 560px; text-align: right; font-size: 16px; color: var(--slate); line-height: 1.45; }
+  .tslide .who h4 { margin: 0 0 2px; font-size: 17px; }
+  .tslide .who p { margin: 0 0 14px; }
+</style>
+</head>
+<body>
+
+<!-- ======================================================= 1. TITLE -->
+<section class="slide tslide" data-title="Title">
+  <div class="title-deco">
+    <div class="bar" style="left:0;width:16px;opacity:.35"></div>
+    <div class="bar" style="left:22px;width:6px;opacity:.6"></div>
+    <div class="bar" style="left:34px;width:22px;opacity:.3"></div>
+    <div class="bar" style="left:62px;width:3px;opacity:.7"></div>
+    <div class="bar" style="left:72px;width:12px;opacity:.25"></div>
+    <div class="c" style="left:40px;top:440px;width:96px;height:96px"></div>
+    <div class="c" style="left:112px;top:410px;width:30px;height:30px"></div>
+    <div class="c" style="left:96px;top:548px;width:44px;height:44px"></div>
+    <div class="c" style="left:58px;top:584px;width:14px;height:14px"></div>
+    <div class="c" style="left:120px;top:630px;width:22px;height:22px"></div>
+  </div>
+  <img class="logo" src="assets/jisu-logo.png" alt="JIS University logo">
+  <h1>TrustFed-IoV: A Secure, Trust- and Energy-Aware Hierarchical Federated Learning Framework for the Internet of Vehicles</h1>
+  <div class="sub">Major Project-I &middot; Final Presentation</div>
+  <div class="who">
+    <h4>Presented By</h4>
+    <p>1. Ayushman Bhattacharya (23CS2021016)<br>
+       2. Anwesha Chakraborty (23CS2011024)<br>
+       3. Srija Das (23CS2011123)<br>
+       4. Vivek Yadav (23CS2011142)<br>
+       5. Shinjan Kundu (23CS2011106)</p>
+    <h4>Program Name: B.Tech (CSE), 4th Year, 7th Semester</h4>
+    <p>Course Code: YCS 7204</p>
+    <h4>Supervised By</h4>
+    <p>Dr. Bidisha Bhabani, Assistant Professor<br>Department of Computer Science and Engineering</p>
+  </div>
+  <aside class="notes">Good morning. We are Group 16, and our project is TrustFed-IoV: a federated learning framework that lets connected vehicles train a shared AI model without sharing their private data, while staying robust to malicious vehicles, protecting privacy and respecting bandwidth and battery limits. I am Ayushman; I will introduce the project and the trust model, and each member will present the part they owned.</aside>
+</section>
+
+<!-- ======================================================= 2. CONTENTS -->
+<section class="slide" data-title="Contents">
+  <h1 class="title">Contents</h1>
+  <div class="body" style="display:grid;grid-template-columns:1fr 1fr;gap:10px 40px;align-content:start;font-size:20px">
+    <ul class="dots">
+      <li>Introduction</li>
+      <li>Literature Review</li>
+      <li>Gap Analysis</li>
+      <li>Objectives</li>
+    </ul>
+    <ul class="dots">
+      <li>Methodology</li>
+      <li>Result Analysis</li>
+      <li>Conclusion &amp; Future Scope</li>
+      <li>Reference</li>
+    </ul>
+    <div class="card tint" style="grid-column:1/3;margin-top:26px">
+      <h3>The project in one sentence</h3>
+      <p style="font-size:16px">Vehicles train one shared model without sending their data, and the model stays accurate even when 30% of the vehicles are malicious, while privacy, bandwidth and battery are protected.</p>
+    </div>
+  </div>
+  <aside class="notes">This is the outline, following the department format: introduction, literature review, the gaps we found, our objectives, the methodology, the results, then conclusion and references. The one-sentence summary on the slide is the claim the rest of the talk supports.</aside>
+</section>
+
+<!-- ======================================================= 3. INTRODUCTION -->
+<section class="slide" data-title="Introduction">
+  <h1 class="title">Introduction</h1>
+  <div class="kicker">Connected vehicles generate data that is too sensitive and too large to centralise</div>
+  <div class="body">
+    <div class="grid g2" style="grid-template-columns:1.05fr 1fr;gap:22px">
+      <div>
+        <ul class="dots">
+          <li>The <b>Internet of Vehicles (IoV)</b> links vehicles, road-side units (RSUs), edge servers and the cloud over V2I and V2V radio links.</li>
+          <li>Vehicles produce GPS traces, driving behaviour and sensor data, useful for driver monitoring, safety and traffic prediction.</li>
+          <li><b>Central collection</b> leaks personal data, overloads the wireless links and adds latency.</li>
+          <li><b>Federated learning (FL)</b> trains on the vehicle and shares only model updates; raw data never leaves the vehicle.</li>
+        </ul>
+      </div>
+      <div class="card tint" style="align-self:start">
+        <h3>But plain FL assumes&hellip;</h3>
+        <p style="margin-bottom:8px">&hellip;honest clients, stable links, balanced data and unlimited energy. On the road, none of these hold:</p>
+        <div class="grid g2" style="gap:8px">
+          <div class="card"><p><b>Malicious</b> vehicles poison updates</p></div>
+          <div class="card"><p><b>Free riders</b> take without giving</p></div>
+          <div class="card"><p><b>Updates leak</b> private data</p></div>
+          <div class="card"><p><b>Bandwidth</b> is scarce</p></div>
+          <div class="card"><p>Vehicles <b>leave coverage</b> mid-upload</p></div>
+          <div class="card"><p><b>Batteries</b> drain</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Vehicles today are sensors on wheels. Sending all their data to a central server is a privacy risk and is too much for the radio links. Federated learning solves that by training locally and sending only model updates. But standard federated learning assumes everyone is honest, connected and has energy to spare. In a vehicular network some vehicles can be compromised, some freeload, updates can still leak data, links are short-lived and batteries are limited. Our project addresses all of these at once.</aside>
+</section>
+
+<!-- ======================================================= 4. LITERATURE REVIEW -->
+<section class="slide" data-title="Literature Review">
+  <h1 class="title">Literature Review</h1>
+  <div class="kicker">Each problem is studied, but separately</div>
+  <div class="body">
+    <table class="t" style="font-size:13.5px">
+      <tr><th>Area</th><th>Key works</th><th>What they offer</th><th>What they miss for the IoV</th></tr>
+      <tr><td>FL under non-IID data</td><td>FedAvg, FedProx, FedNova, FedDyn, SCAFFOLD</td><td>Convergence with skewed client data</td><td>Assume honest clients and a flat topology</td></tr>
+      <tr><td>Robust aggregation</td><td>Krum, median / trimmed mean</td><td>Filter outlier updates</td><td>Memoryless; need an honest majority in every group</td></tr>
+      <tr><td>Trust bootstrapping</td><td>FLTrust (root dataset)</td><td>Reference update from clean data</td><td>Per-round only; needs plaintext updates</td></tr>
+      <tr><td>Reputation in vehicular FL</td><td>Kang et al., beta reputation</td><td>Reliable-worker selection</td><td>Not used to weight aggregation; no mobility</td></tr>
+      <tr><td>Privacy</td><td>Secure aggregation, Shamir, DP-SGD, RDP</td><td>Hide or noise individual updates</td><td>Conflicts with update-level robustness</td></tr>
+      <tr><td>Communication</td><td>Top-k, DGC, QSGD, LAG</td><td>Smaller or fewer uploads</td><td>Studied for honest, flat settings</td></tr>
+      <tr><td>Vehicular / hierarchical FL</td><td>HierFAVG, FedCS, Lu et al.</td><td>Edge aggregation, resource-aware selection</td><td>No trust, battery or dwell-time awareness</td></tr>
+    </table>
+    <p class="note-line" style="margin-top:10px">43 published works reviewed in Chapter 3 of the report.</p>
+  </div>
+  <aside class="notes">We reviewed 43 published works. FedAvg and its successors handle non-identical data but assume honest clients. Robust rules like Krum and the median filter outliers, but they forget the past and need an honest majority in every group. FLTrust introduced a clean root dataset at the server as a reference, which we build on. Reputation schemes exist for vehicular FL, but they select workers rather than weight the aggregation. Privacy tools hide updates, which conflicts with robustness because robustness needs to see updates. Compression and hierarchical FL were studied mostly in honest settings.</aside>
+</section>
+
+<!-- ======================================================= 5. GAP ANALYSIS -->
+<section class="slide" data-title="Gap Analysis">
+  <h1 class="title">Gap Analysis</h1>
+  <div class="kicker">Four gaps that TrustFed-IoV closes together</div>
+  <div class="body">
+    <div class="grid g2" style="gap:16px">
+      <div class="card"><h3><span class="badge">1</span>Robustness without memory</h3><p>Robust rules judge every round from scratch and assume an honest majority in every group. In a hierarchy, an edge sees only a handful of vehicles, so that assumption breaks.</p></div>
+      <div class="card"><h3><span class="badge">2</span>Trust that ignores half the evidence</h3><p>Existing schemes use either network behaviour or update quality, rarely both, and use trust for selection, not for weighting the aggregation.</p></div>
+      <div class="card"><h3><span class="badge">3</span>Privacy vs. robustness</h3><p>Secure aggregation hides exactly the individual updates that trust scoring and robust rules need to inspect.</p></div>
+      <div class="card"><h3><span class="badge">4</span>Resources treated in isolation</h3><p>Compression, energy and mobility are optimised separately; their combined effect on accuracy, security and lifetime is unknown.</p></div>
+    </div>
+    <div class="card tint" style="margin-top:16px">
+      <p style="font-size:15px"><b>Our answer:</b> persistent multi-factor trust that drives both selection and aggregation, computed from sketches so that it works <i>inside</i> secure aggregation, and evaluated jointly with compression, energy and mobility in one simulator.</p>
+    </div>
+  </div>
+  <aside class="notes">From the review we drew four gaps. One: robust aggregation has no memory and breaks when groups are small, as they are in a hierarchy. Two: trust schemes use only part of the available evidence and do not weight the aggregation. Three: privacy and robustness conflict, because secure aggregation hides the updates that defences need to see. Four: compression, energy and mobility are optimised separately. Our framework addresses all four together.</aside>
+</section>
+
+<!-- ======================================================= 6. OBJECTIVES -->
+<section class="slide" data-title="Objectives">
+  <h1 class="title">Objectives</h1>
+  <div class="body">
+    <div class="grid g2" style="gap:11px 16px">
+      <div class="card"><h3><span class="badge">1</span>Trust-based client selection</h3><p>Dynamic trust from forwarding, model quality, reliability, mobility and participation.</p></div>
+      <div class="card"><h3><span class="badge">2</span>Energy-aware participation</h3><p>Score from battery, CPU, mobility and channel, to extend network lifetime.</p></div>
+      <div class="card"><h3><span class="badge">3</span>Secure aggregation</h3><p>Weights <i>w<sub>i</sub> = &alpha;T<sub>i</sub> + &beta;E<sub>i</sub> + &gamma;D<sub>i</sub></i> combining trust, energy and data quality.</p></div>
+      <div class="card"><h3><span class="badge">4</span>Privacy preservation</h3><p>Pairwise-mask secure aggregation with Shamir secret sharing, plus differential privacy.</p></div>
+      <div class="card"><h3><span class="badge">5</span>Communication efficiency</h3><p>Top-k sparsification, quantisation and adaptive upload frequency.</p></div>
+      <div class="card"><h3><span class="badge">6</span>Mobility awareness</h3><p>GRU / LSTM / Transformer prediction of RSU dwell time.</p></div>
+      <div class="card"><h3><span class="badge">7</span>Hierarchical edge-assisted FL</h3><p>Vehicle &rarr; RSU &rarr; edge server &rarr; cloud.</p></div>
+      <div class="card tint"><h3>Evaluated on</h3><p>Security, learning (accuracy, F1, convergence), communication, energy and lifetime, latency and PDR, over 5 seeds.</p></div>
+    </div>
+  </div>
+  <aside class="notes">Our seven objectives map directly to the problems on the introduction slide: trust-based selection, energy-aware participation, secure weighted aggregation, privacy, communication efficiency, mobility awareness and a hierarchical architecture. We evaluate every one with security, learning, communication, energy and network metrics, always averaged over five random seeds.</aside>
+</section>
+
+<!-- ======================================================= 7. METHODOLOGY: ARCHITECTURE -->
+<section class="slide" data-title="Methodology: Architecture">
+  <h1 class="title">Methodology: Architecture</h1>
+  <div class="kicker">A four-tier hierarchy; raw data never leaves the vehicle</div>
+  <div class="body" style="display:grid;grid-template-columns:1.25fr 1fr;gap:18px">
+    <div><img class="fig" src="../figures/architecture.png" style="max-height:500px" alt="Four-tier architecture: vehicles, RSU groups, edge servers, cloud"></div>
+    <div style="font-size:15px">
+      <ul class="dots">
+        <li><b>Vehicles (40):</b> private data, local training, DP and compression.</li>
+        <li><b>RSUs (8):</b> radio access, 350 m range; secure-aggregation groups.</li>
+        <li><b>Edge servers (2):</b> score updates, update trust, aggregate their region.</li>
+        <li><b>Cloud:</b> global model, 200-sample clean <i>root dataset</i>, FL server rule, evaluation.</li>
+      </ul>
+      <div class="card tint" style="margin-top:12px"><p><b>Implemented</b> as the Python package <i>trustfed</i>: packet-level vehicular simulator + FL engine (PyTorch), 137 tests, CI on Python 3.10&ndash;3.12.</p></div>
+    </div>
+  </div>
+  <aside class="notes">The system has four tiers. Forty simulated vehicles hold private data and train locally. Eight road-side units give radio access and form the secure-aggregation groups. Two edge servers each cover a region: they score the incoming updates, update trust and combine their region. The cloud keeps the global model and a small clean dataset of 200 samples, which it uses to compute a trusted reference update every round. Everything is implemented as a tested Python package.</aside>
+</section>
+
+<!-- ======================================================= 8. METHODOLOGY: ROUND PIPELINE -->
+<section class="slide" data-title="Methodology: One Round">
+  <h1 class="title">Methodology: One Round</h1>
+  <div class="kicker">10 s of simulated time, under realistic radio, mobility and battery conditions</div>
+  <div class="body">
+    <img class="fig" src="../figures/pipeline.png" style="width:100%" alt="Nine-step round pipeline">
+    <div class="grid g3" style="margin-top:16px">
+      <div class="card"><h3>Mobility &amp; radio</h3><p>Manhattan grid 2&times;2 km, 8&ndash;22 m/s. Log-distance path loss, 5.9 GHz, rate &le; 27 Mbit/s. 1500-byte packets, 4 ARQ attempts.</p></div>
+      <div class="card"><h3>Energy</h3><p>CMOS training energy <i>&kappa;&middot;cycles&middot;f&sup2;</i>, radio airtime energy, 3000 J battery starting at 5&ndash;100%.</p></div>
+      <div class="card"><h3>Data</h3><p>Synthetic driving telemetry, 12&times;8 signals, 4 behaviours, non-IID Dirichlet(0.5) split across vehicles.</p></div>
+    </div>
+    <p class="note-line" style="margin-top:10px">Uploads fail realistically: a vehicle that leaves coverage or runs out of battery loses its update.</p>
+  </div>
+  <aside class="notes">Every round follows the same pipeline: the simulator moves vehicles, we compute trust and energy, select participants, they train and upload, edges aggregate securely and the cloud combines the regions. The simulation is realistic enough that decisions matter: radio rates depend on distance, uploads fail when a vehicle drives out of range, and batteries drain with every computation and transmission. The data is synthetic driving telemetry, because no public dataset has driving labels together with mobility and network data.</aside>
+</section>
+
+<!-- ======================================================= 9. METHODOLOGY: TRUST -->
+<section class="slide" data-title="Methodology: Trust Model">
+  <h1 class="title">Methodology: Trust Model</h1>
+  <div class="kicker">The heart of the framework: evidence accumulated across rounds</div>
+  <div class="body">
+    <img class="fig" src="../figures/trust.png" style="width:96%" alt="Trust factors feeding a weighted sum, quality gate and asymmetric EMA">
+    <p style="font-size:14px;margin:6px 0 12px;text-align:center"><b>Weights:</b> model quality 0.40 &middot; forwarding, upload reliability, mobility stability, participation 0.15 each &middot; start at 0.5</p>
+    <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:10px">
+      <div class="card"><h3><span class="badge">Q</span>Quality</h3><p><i>ReLU(cos(&Delta;<sub>i</sub>, &Delta;<sub>ref</sub>))</i> &times; size penalty: wrong direction scores 0.</p></div>
+      <div class="card"><h3><span class="badge">G</span>Gate</h3><p>Trust &times; min(1, q/0.15): good networking cannot hide poisoned updates.</p></div>
+      <div class="card"><h3><span class="badge">E</span>EMA</h3><p>Falls with memory 0.36, rises with 0.6: lost faster than earned.</p></div>
+      <div class="card"><h3><span class="badge">T</span>Threshold</h3><p>Below 0.35 a vehicle is excluded and its weight is 0.</p></div>
+    </div>
+  </div>
+  <aside class="notes">Every vehicle starts at trust 0.5. Five factors are combined, and model quality carries the most weight: we compare each update with the cloud's reference update, and an update pointing the wrong way scores zero. Three design choices make this robust. The quality gate means a vehicle with poisoned updates cannot keep high trust just by relaying packets well. The asymmetric moving average makes trust fall faster than it rises, which stops attackers who alternate good and bad behaviour. Below 0.35 a vehicle is excluded.</aside>
+</section>
+
+<!-- ======================================================= 10. METHODOLOGY: SELECTION + AGGREGATION -->
+<section class="slide" data-title="Methodology: Selection and Aggregation">
+  <h1 class="title">Methodology: Selection &amp; Weights</h1>
+  <div class="body">
+    <div class="grid g2" style="gap:20px">
+      <div>
+        <h3 style="margin:0 0 6px;color:var(--slate)">Who trains? (client selection)</h3>
+        <div class="eq">s<sub>i</sub> = (0.5 T<sub>i</sub> + 0.2 E<sub>i</sub> + 0.2 S<sub>i</sub>) / 0.9</div>
+        <ul class="dots" style="font-size:15px">
+          <li><b>E<sub>i</sub></b> energy score: 0.4 battery + 0.2 CPU + 0.2 mobility + 0.2 SNR.</li>
+          <li><b>S<sub>i</sub></b> mobility stability: GRU-predicted share of the next 10 s inside RSU coverage.</li>
+          <li>Trust &lt; 0.35 excluded; 50% of eligible vehicles chosen; 10% of slots random (exploration).</li>
+        </ul>
+      </div>
+      <div>
+        <h3 style="margin:0 0 6px;color:var(--slate)">How much does each update count?</h3>
+        <div class="eq">w<sub>i</sub> = 0.5 T<sub>i</sub> + 0.2 E<sub>i</sub> + 0.3 D<sub>i</sub></div>
+        <ul class="dots" style="font-size:15px">
+          <li>Every update first <b>clipped to the median norm</b>: oversized updates lose their amplification.</li>
+          <li>Weight 0 for low trust or wrong direction.</li>
+          <li>Cloud combines regions with <b>FedAvg, FedProx, FedNova, FedDyn or SCAFFOLD</b>, using accepted updates only.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="flow" style="margin-top:18px;justify-content:center">
+      <span class="step">clip to median size</span><span class="arr">&rarr;</span>
+      <span class="step">zero-weight untrusted / wrong-direction</span><span class="arr">&rarr;</span>
+      <span class="step">trust-weighted average per edge</span><span class="arr">&rarr;</span>
+      <span class="step">FL rule at the cloud</span>
+    </div>
+  </div>
+  <aside class="notes">Trust is used twice. First in selection: each vehicle's score combines trust, energy and predicted time in coverage, so we avoid vehicles that are untrusted, low on battery or about to drive out of range. Ten percent of slots stay random so new vehicles get a chance. Second in aggregation: each update is first clipped to the median size, so nobody can shout louder than the others, then weighted by trust, energy and data quality. Untrusted or wrong-direction updates get weight zero. The cloud then applies one of five standard federated learning rules.</aside>
+</section>
+
+<!-- ======================================================= 11. METHODOLOGY: PRIVACY -->
+<section class="slide" data-title="Methodology: Privacy">
+  <h1 class="title">Methodology: Privacy</h1>
+  <div class="kicker">Trust scoring inside secure aggregation: a two-phase protocol</div>
+  <div class="body" style="display:grid;grid-template-columns:0.85fr 1fr;gap:18px">
+    <div><img class="fig" src="../figures/secure_aggregation.png" style="max-height:510px" alt="Two-phase sketch-based secure aggregation"></div>
+    <div style="font-size:15px">
+      <div class="card" style="margin-bottom:10px"><h3><span class="badge">1</span>Sketch</h3><p>Each vehicle sends a 128-number random projection (Johnson&ndash;Lindenstrauss). It preserves angles and sizes, so the edge scores trust without seeing the update.</p></div>
+      <div class="card" style="margin-bottom:10px"><h3><span class="badge">2</span>Masked upload</h3><p>Vehicle sends <i>w<sub>i</sub>s<sub>i</sub>&Delta;<sub>i</sub> + mask</i>. Pairwise masks cancel in the sum; keys are Shamir-shared so dropouts are recovered. Only sums of &ge; 3 vehicles are released.</p></div>
+      <div class="card"><h3><span class="badge">DP</span>Differential privacy</h3><p>Clip + Gaussian noise: &sigma;C locally, or &sigma;C/&radic;3 per vehicle under secure aggregation. R&eacute;nyi DP accountant, &delta; = 10<sup>&minus;5</sup>.</p></div>
+    </div>
+  </div>
+  <aside class="notes">Here is the conflict: secure aggregation hides individual updates, but trust needs to look at each update. We solved it with two phases. First, each vehicle sends a small random projection, a sketch of 128 numbers, which preserves angles and lengths, so the edge can compute trust and clipping from it. Then the vehicle uploads its weighted update hidden under pairwise masks that cancel out in the sum. Shamir secret sharing lets the group remove the masks of vehicles that drop out, and the edge only ever sees sums of at least three vehicles. Differential privacy adds calibrated noise on top.</aside>
+</section>
+
+<!-- ======================================================= 12. METHODOLOGY: COMPRESSION + SETUP -->
+<section class="slide" data-title="Methodology: Compression and Setup">
+  <h1 class="title">Methodology: Compression &amp; Setup</h1>
+  <div class="body">
+    <div class="grid g2" style="gap:20px">
+      <div>
+        <h3 style="margin:0 0 8px;color:var(--slate)">Communication compression</h3>
+        <ul class="dots" style="font-size:15px">
+          <li><b>Top-k:</b> send only the largest 10% of values.</li>
+          <li><b>Quantisation:</b> QSGD-style unbiased 8-bit rounding.</li>
+          <li><b>Error feedback:</b> what is not sent is carried into the next round, so it is delayed, not lost.</li>
+          <li><b>Adaptive frequency (LAG):</b> skip uninformative uploads, at most 2 rounds in a row.</li>
+        </ul>
+      </div>
+      <div>
+        <h3 style="margin:0 0 8px;color:var(--slate)">Experimental setup</h3>
+        <table class="t" style="font-size:13.5px">
+          <tr><th>Setting</th><th>Value</th></tr>
+          <tr><td>Vehicles / RSUs / edges</td><td>40 / 8 / 2</td></tr>
+          <tr><td>Rounds, clients per round</td><td>30, 50%</td></tr>
+          <tr><td>Data</td><td>12 000 windows, Dirichlet 0.5</td></tr>
+          <tr><td>Default model</td><td>MLP (&asymp;21k params)</td></tr>
+          <tr><td>Attackers</td><td>30%, 5 attack types</td></tr>
+          <tr><td>Baselines</td><td>FedAvg, Median, Krum</td></tr>
+          <tr><td>Seeds</td><td>42&ndash;46 (mean &plusmn; std)</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="card tint" style="margin-top:16px"><p style="font-size:15px"><b>Attacks:</b> label flip &middot; sign flip (&minus;5&Delta;) &middot; Gaussian noise &middot; scaling (5&Delta;) &middot; free rider. <b>Headline metric:</b> mean test accuracy over the last 5 rounds.</p></div>
+  </div>
+  <aside class="notes">To save bandwidth, vehicles send only the largest ten percent of values, at 8 bits each, and remember what they did not send for the next round; they can also skip uploads that carry little information. On the right is the setup: 40 vehicles, 30 rounds, non-identical data, and 30 percent malicious vehicles in the attack experiments, using five attack types. We compare against FedAvg, the coordinate-wise median and Krum, and every number is averaged over five random seeds.</aside>
+</section>
+
+<!-- ======================================================= 13. RESULTS: ATTACKS -->
+<section class="slide" data-title="Result Analysis: Attacks">
+  <h1 class="title">Results: Robustness to Attacks</h1>
+  <div class="kicker">30% malicious vehicles &middot; last-5 test accuracy, mean over 5 seeds</div>
+  <div class="body">
+    <div style="display:grid;grid-template-columns:1.55fr 1fr;gap:20px">
+      <table class="t" style="font-size:14px">
+        <tr><th>Attack</th><th>FedAvg</th><th>Median</th><th>Krum</th><th>TrustFed-IoV</th></tr>
+        <tr><td>None</td><td>0.775</td><td>0.755</td><td>0.776</td><td>0.771</td></tr>
+        <tr><td>Label flip</td><td>0.637</td><td>0.639</td><td>0.683</td><td class="good">0.776</td></tr>
+        <tr class="hl"><td>Sign flip</td><td class="bad">0.313</td><td class="bad">0.314</td><td class="bad">0.347</td><td class="good">0.779</td></tr>
+        <tr><td>Gaussian</td><td>0.736</td><td>0.726</td><td>0.753</td><td class="good">0.784</td></tr>
+        <tr><td>Scaling</td><td>0.757</td><td>0.756</td><td>0.784</td><td>0.775</td></tr>
+        <tr><td>Free rider</td><td>0.684</td><td>0.649</td><td>0.737</td><td class="good">0.770</td></tr>
+      </table>
+      <div class="grid" style="gap:12px">
+        <div class="card stat"><b>98&ndash;100%</b><span>of clean accuracy kept under every attack (baselines: as low as 40%)</span></div>
+        <div class="card stat"><b>0.056</b><span>label-flip poisoning success, vs. 0.20&ndash;0.23 for the baselines</span></div>
+        <div class="card stat dark"><b>0.91&ndash;0.96</b><span>detection precision (recall 0.65&ndash;0.78)</span></div>
+      </div>
+    </div>
+    <p class="note-line" style="margin-top:12px">Scaling is neutralised by median-norm clipping (resilience 0.99) but not flagged: its direction is honest. No accuracy cost without attackers.</p>
+  </div>
+  <aside class="notes">This is our main result. Without attackers, all four methods reach about the same accuracy, so our defence costs nothing. Under sign flipping, where attackers send reversed updates, FedAvg, the median and Krum collapse to about 31 to 35 percent, close to random guessing among four classes, while TrustFed-IoV keeps 77.9 percent, the same as with no attack. Across all five attacks we keep 98 to 100 percent of our clean accuracy. Under label flipping, the attack steers only 5.6 percent of predictions, against about 20 percent for the baselines. The scaling attack is a tie: clipping neutralises it, but those attackers are not flagged because their direction is honest.</aside>
+</section>
+
+<!-- ======================================================= 14. RESULTS: TRUST OVER TIME -->
+<section class="slide" data-title="Result Analysis: Why It Works">
+  <h1 class="title">Results: Why It Works</h1>
+  <div class="body">
+    <img class="fig" src="../figures/attack_panels.png" style="max-height:300px" alt="Accuracy per round under each attack">
+    <div class="cap">Accuracy per round under each attack: baselines collapse, TrustFed-IoV tracks its clean run</div>
+    <img class="fig" src="../figures/trust_evolution.png" style="max-height:200px;margin-top:8px" alt="Mean trust of honest and malicious vehicles per round">
+    <div class="cap">Trust of honest vehicles rises to &asymp;0.7; malicious trust falls toward the 0.35 threshold</div>
+  </div>
+  <aside class="notes">The top plots show accuracy round by round. The baselines never recover from sign flipping, while our curve follows the clean run. Why do Krum and the median fail even though they are designed to be robust? Each edge sees only a handful of vehicles per round, so with 30 percent attackers some groups have an attacker majority. Our trust remembers across rounds and compares against the clean reference, which does not depend on a majority. The bottom plots show trust separating: honest vehicles rise to about 0.7 while malicious ones fall toward the threshold.</aside>
+</section>
+
+<!-- ======================================================= 15. RESULTS: LEARNING + COMMUNICATION -->
+<section class="slide" data-title="Result Analysis: Algorithms and Compression">
+  <h1 class="title">Results: Learning &amp; Bandwidth</h1>
+  <div class="body">
+    <div class="grid g2" style="gap:20px">
+      <div>
+        <h3 style="margin:0 0 6px;color:var(--slate)">FL algorithms (no attack)</h3>
+        <table class="t" style="font-size:13.5px">
+          <tr><th>Algorithm</th><th>Acc</th><th>Rounds to 80%</th><th>Upload MB</th></tr>
+          <tr><td>FedAvg</td><td>0.771</td><td>26.0</td><td>24.7</td></tr>
+          <tr><td>FedProx</td><td>0.773</td><td>26.0</td><td>24.7</td></tr>
+          <tr><td>FedNova</td><td>0.784</td><td>25.2</td><td>24.6</td></tr>
+          <tr class="hl"><td>FedDyn</td><td>0.809</td><td>13.6</td><td>24.8</td></tr>
+          <tr><td>SCAFFOLD</td><td>0.760</td><td>26 (1/5)</td><td>49.4</td></tr>
+        </table>
+        <p style="font-size:14px;margin-top:8px"><b>FedDyn</b> converges in about half the rounds at no extra traffic; SCAFFOLD doubles the upload.</p>
+      </div>
+      <div>
+        <h3 style="margin:0 0 6px;color:var(--slate)">Compression</h3>
+        <img class="fig" src="../figures/compression_communication.png" style="max-height:210px" alt="Total communication per compression method">
+        <div class="grid g2" style="margin-top:8px">
+          <div class="card stat"><b>11.3&times;</b><span>less upload (24.7 &rarr; 2.2 MB)</span></div>
+          <div class="card stat dark"><b>0.772</b><span>accuracy vs. 0.771 uncompressed</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">On the left, the five federated learning algorithms inside our framework. FedDyn is the best: 80.9 percent accuracy, and it reaches 80 percent in about 14 rounds instead of 26, with no extra communication, because it corrects each vehicle's drift towards its own skewed data. SCAFFOLD is the weakest here and doubles the upload. On the right, compression: top-k, quantisation and adaptive frequency together cut the upload 11.3 times with no loss of accuracy, thanks to error feedback.</aside>
+</section>
+
+<!-- ======================================================= 16. RESULTS: PRIVACY, SELECTION, HIERARCHY, MODELS -->
+<section class="slide" data-title="Result Analysis: Privacy, Selection, Hierarchy">
+  <h1 class="title">Results: Privacy, Energy &amp; More</h1>
+  <div class="body">
+    <div class="grid g2" style="gap:14px">
+      <div class="card"><h3><span class="badge">P</span>Privacy</h3><p><b>Secure aggregation is free:</b> 0.774 accuracy and 29% less upload. DP costs accuracy as noise grows; secure aggregation + DP beats local DP at equal &epsilon; (0.759 vs 0.710). Membership-inference AUC &asymp; 0.5.</p></div>
+      <div class="card"><h3><span class="badge">S</span>Mobility-aware selection</h3><p>V2I packet delivery <b>0.860 &rarr; 0.908</b>: vehicles about to leave coverage are avoided. Energy-aware selection keeps 26.0 vs 24.2 vehicles operational.</p></div>
+      <div class="card"><h3><span class="badge">H</span>Hierarchy</h3><p>Flat &asymp; hierarchical (0.785 vs 0.771). <b>Two edge rounds: 0.822</b>, the best overall, at 1.8&times; traffic and 2&times; latency.</p></div>
+      <div class="card"><h3><span class="badge">M</span>Local models</h3><p><b>1D-CNN</b> matches the MLP (0.788) with 4.6&times; less traffic and 44% less energy. XGBoost: 0.931 centralised, 0.901 federated.</p></div>
+    </div>
+    <div class="grid g3" style="margin-top:16px">
+      <div class="card stat"><b>0.822</b><span>best accuracy (2 edge rounds)</span></div>
+      <div class="card stat"><b>+4.8 pts</b><span>V2I delivery from mobility awareness</span></div>
+      <div class="card stat dark"><b>4.6&times;</b><span>less traffic with the CNN</span></div>
+    </div>
+  </div>
+  <aside class="notes">Four more findings. Privacy: secure aggregation costs no accuracy and even saves upload, because rejected vehicles never send their full update; differential privacy costs accuracy, and combining it with secure aggregation is the better design. Selection: predicting how long a vehicle stays in coverage raises packet delivery from 86 to about 91 percent. Hierarchy: the edge layer does not hurt accuracy, and two edge rounds per cloud round give the best accuracy of all, 82.2 percent, at higher cost. Models: a small CNN matches the MLP with 4.6 times less traffic.</aside>
+</section>
+
+<!-- ======================================================= 17. CONCLUSION -->
+<section class="slide" data-title="Conclusion">
+  <h1 class="title">Conclusion &amp; Future Scope</h1>
+  <div class="body">
+    <div class="grid g2" style="gap:22px">
+      <div>
+        <h3 style="margin:0 0 8px;color:var(--slate)">Conclusion</h3>
+        <ul class="dots" style="font-size:15px">
+          <li>Trust, energy, mobility, privacy and compression <b>work together</b> in one FL pipeline.</li>
+          <li><b>Robust:</b> 98&ndash;100% of clean accuracy under all five attacks; baselines collapse under sign flipping.</li>
+          <li><b>Efficient:</b> 11.3&times; less upload; secure aggregation at no accuracy cost.</li>
+          <li><b>Reproducible:</b> open-source package, 137 tests, 5-seed results committed.</li>
+        </ul>
+        <div class="card" style="margin-top:8px"><p><b>Limitations:</b> simulated data and network; 40 vehicles make DP &epsilon; large; non-adaptive attacks only; sketch consistency assumed.</p></div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 8px;color:var(--slate)">Future scope</h3>
+        <ul class="dots" style="font-size:15px">
+          <li>Real driving data and traffic / network simulators.</li>
+          <li>Finite-field secure aggregation with proofs binding sketch and update.</li>
+          <li>Adaptive and colluding attackers, backdoors.</li>
+          <li>Larger fleets for single-digit &epsilon;.</li>
+          <li>Learned trust weights; deployment on on-board hardware.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">To conclude: we showed that trust, energy, mobility, privacy and compression mechanisms can work together in a single federated learning pipeline for vehicles. It is robust, keeping 98 to 100 percent of its accuracy under every attack, it is efficient, and it is reproducible. We are open about the limitations: the data and network are simulated, the fleet is small for strong differential privacy, and we tested only non-adaptive attacks. Those limitations define our future work: real data, stronger cryptography, adaptive attackers and larger fleets.</aside>
+</section>
+
+<!-- ======================================================= 18. REFERENCE -->
+<section class="slide" data-title="Reference">
+  <h1 class="title">Reference</h1>
+  <div class="body" style="font-size:12.5px;line-height:1.32">
+    <ol style="margin:0;padding-left:20px">
+      <li>McMahan B. et al. (2017) Communication-Efficient Learning of Deep Networks from Decentralized Data. AISTATS, PMLR 54, pp: 1273&ndash;1282.</li>
+      <li>Kairouz P. et al. (2021) Advances and Open Problems in Federated Learning. Foundations and Trends in ML, 14(1&ndash;2), pp: 1&ndash;210.</li>
+      <li>Cao X., Fang M., Liu J., Gong N. Z. (2021) FLTrust: Byzantine-robust Federated Learning via Trust Bootstrapping. NDSS.</li>
+      <li>Blanchard P. et al. (2017) Machine Learning with Adversaries: Byzantine Tolerant Gradient Descent. NeurIPS 30, pp: 119&ndash;129.</li>
+      <li>Yin D. et al. (2018) Byzantine-Robust Distributed Learning: Towards Optimal Statistical Rates. ICML, PMLR 80, pp: 5650&ndash;5659.</li>
+      <li>Bonawitz K. et al. (2017) Practical Secure Aggregation for Privacy-Preserving Machine Learning. ACM CCS, pp: 1175&ndash;1191.</li>
+      <li>Shamir A. (1979) How to Share a Secret. Communications of the ACM, 22(11), pp: 612&ndash;613.</li>
+      <li>Abadi M. et al. (2016) Deep Learning with Differential Privacy. ACM CCS, pp: 308&ndash;318.</li>
+      <li>Mironov I. (2017) R&eacute;nyi Differential Privacy. IEEE CSF, pp: 263&ndash;275.</li>
+      <li>Acar D. A. E. et al. (2021) Federated Learning Based on Dynamic Regularization. ICLR.</li>
+      <li>Karimireddy S. P. et al. (2020) SCAFFOLD: Stochastic Controlled Averaging for Federated Learning. ICML, PMLR 119, pp: 5132&ndash;5143.</li>
+      <li>Liu L., Zhang J., Song S. H., Letaief K. B. (2020) Client-Edge-Cloud Hierarchical Federated Learning. IEEE ICC, pp: 1&ndash;6.</li>
+      <li>Kang J. et al. (2019) Incentive Mechanism for Reliable Federated Learning: Combining Reputation and Contract Theory. IEEE IoT Journal, 6(6), pp: 10700&ndash;10714.</li>
+      <li>Alistarh D. et al. (2017) QSGD: Communication-Efficient SGD via Gradient Quantization and Encoding. NeurIPS 30, pp: 1709&ndash;1720.</li>
+      <li>Stich S. U., Cordonnier J.-B., Jaggi M. (2018) Sparsified SGD with Memory. NeurIPS 31, pp: 4447&ndash;4458.</li>
+    </ol>
+    <p class="note-line" style="margin-top:6px">Full list of 43 references in the project report.</p>
+  </div>
+  <aside class="notes">These are the key works our project builds on; the full bibliography of 43 references is in the report.</aside>
+</section>
+
+<!-- ======================================================= 19. THANK YOU -->
+<section class="slide tslide" data-title="Thank You">
+  <div class="title-deco">
+    <div class="bar" style="left:0;width:16px;opacity:.35"></div>
+    <div class="bar" style="left:22px;width:6px;opacity:.6"></div>
+    <div class="bar" style="left:34px;width:22px;opacity:.3"></div>
+    <div class="bar" style="left:62px;width:3px;opacity:.7"></div>
+    <div class="bar" style="left:72px;width:12px;opacity:.25"></div>
+    <div class="c" style="left:40px;top:440px;width:96px;height:96px"></div>
+    <div class="c" style="left:112px;top:410px;width:30px;height:30px"></div>
+    <div class="c" style="left:96px;top:548px;width:44px;height:44px"></div>
+    <div class="c" style="left:58px;top:584px;width:14px;height:14px"></div>
+    <div class="c" style="left:120px;top:630px;width:22px;height:22px"></div>
+  </div>
+  <img class="logo" src="assets/jisu-logo.png" alt="JIS University logo">
+  <h1 style="top:250px;font-size:44px">Thank You</h1>
+  <div class="sub" style="top:320px;font-size:20px">Questions are welcome</div>
+  <div class="who" style="top:420px">
+    <p>Live demo: FedAvg vs. TrustFed-IoV under a label-flipping attack<br>
+    <i>trustfed compare --configs configs/attack_label_flip_fedavg.yaml configs/attack_label_flip_trustfed.yaml</i></p>
+  </div>
+  <aside class="notes">Thank you. We are happy to take questions, and we can show a short live run comparing FedAvg with TrustFed-IoV under a label-flipping attack.</aside>
+</section>
+
+<script>
+  // Chrome common to every content slide: logo, stripes, vertical label, slide number.
+  (function () {
+    const slides = Array.from(document.querySelectorAll('section.slide'));
+    slides.forEach((s, i) => {
+      if (!s.classList.contains('tslide')) {
+        s.insertAdjacentHTML('beforeend',
+          '<div class="stripes"><i></i><i></i><i></i></div>' +
+          '<img class="logo" src="assets/jisu-logo.png" alt="JIS University logo">' +
+          '<div class="side-label">TrustFed-IoV &middot; Group 16 &middot; December 2026</div>' +
+          '<div class="num">' + (i + 1) + '</div>');
+      }
+    });
+
+    // #render-N : show only slide N at the page origin (used by build_slides.py)
+    const m = location.hash.match(/^#render-(\d+)$/);
+    if (m) {
+      document.body.classList.add('render');
+      const k = Math.min(Math.max(parseInt(m[1], 10), 1), slides.length) - 1;
+      slides[k].classList.add('active');
+      return;
+    }
+
+    // keyboard presenter: arrows / PageUp / PageDown move, "p" toggles overview
+    let cur = 0, present = false;
+    function show() { slides.forEach((s, i) => s.classList.toggle('active', i === cur)); }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'p') { present = !present; document.body.classList.toggle('present', present); show(); return; }
+      if (!present) return;
+      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) cur = Math.min(cur + 1, slides.length - 1);
+      if (['ArrowLeft', 'PageUp'].includes(e.key)) cur = Math.max(cur - 1, 0);
+      show();
+    });
+  })();
+</script>
+</body>
+</html>

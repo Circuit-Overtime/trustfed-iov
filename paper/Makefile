@@ -1,6 +1,6 @@
 PY ?= ../.venv/bin/python
 
-.PHONY: all figures docx pdf clean
+.PHONY: all figures docx slides pdf clean
 
 all: figures docx
 
@@ -9,6 +9,9 @@ figures:
 
 docx:
 	$(PY) tools/build_docx.py
+
+slides:
+	$(PY) slides/build_slides.py
 
 # LaTeX version (pdflatex + bibtex), e.g. for Overleaf-style output
 pdf:

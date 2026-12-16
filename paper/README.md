@@ -12,6 +12,8 @@ The report is written in LaTeX and converted to Word in the department's templat
 | `jisu-numeric.csl` | numbered citation / reference style |
 | `tools/make_figures.py` | draws the block diagrams (Graphviz) and copies result plots from `results/paper` |
 | `tools/build_docx.py` | builds `build/report.docx` and `build/report.pdf` |
+| `slides/slides.html` | presentation deck (19 slides, 4:3, speaker notes in `<aside class="notes">`) |
+| `slides/build_slides.py` | renders the deck with headless Firefox into `build/slides/TrustFed-IoV.pptx` and `.pdf` |
 
 ## Build
 
@@ -22,7 +24,11 @@ and `python-docx`, `docxcompose`, `pyyaml` in the project's virtual environment.
 cd paper
 make figures   # diagrams + result plots -> figures/
 make docx      # -> build/report.docx, build/report.pdf
+make slides    # -> build/slides/TrustFed-IoV.pptx, .pdf (needs Firefox and python-pptx)
 ```
+
+The deck can also be presented straight from the browser: open `slides/slides.html`, press `p` for
+present mode and use the arrow keys. `build_slides.py --only 9 13` re-renders only the slides given.
 
 The template is read from `paper/template.docx`, or from `../Project Report Format.docx` if that file is missing.
 It is not committed to the repository.

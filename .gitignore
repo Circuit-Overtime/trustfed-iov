@@ -20,6 +20,7 @@ results/*
 paper/build/
 paper/template.docx
 /Project Report Format.docx
+/BTech & BCA Final Project Sample.pptx
 paper/*.aux
 paper/*.log
 paper/*.out
