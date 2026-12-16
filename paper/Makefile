@@ -15,7 +15,8 @@ slides:
 
 # IEEE two-column paper -> build/ieee/trustfed-iov.pdf
 ieee:
-	cd ieee && BIBINPUTS=$(CURDIR)/ieee:$(CURDIR): TEXINPUTS=$(CURDIR)/ieee: latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=../build/ieee trustfed-iov.tex
+	cd ieee && latexmk -pdf -interaction=nonstopmode -halt-on-error trustfed-iov.tex
+	mkdir -p build/ieee && cp ieee/trustfed-iov.pdf build/ieee/
 
 # LaTeX version (pdflatex + bibtex), e.g. for Overleaf-style output
 pdf:

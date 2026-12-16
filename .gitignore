@@ -33,3 +33,12 @@ paper/*.fls
 paper/*.fdb_latexmk
 paper/*.synctex.gz
 paper/*.pdf
+paper/ieee/*.pdf
+paper/ieee/*.aux
+paper/ieee/*.log
+paper/ieee/*.out
+paper/ieee/*.bbl
+paper/ieee/*.blg
+paper/ieee/*.fls
+paper/ieee/*.fdb_latexmk
+paper/ieee/*.synctex.gz

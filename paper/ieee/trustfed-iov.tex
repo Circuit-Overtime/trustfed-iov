@@ -15,7 +15,6 @@
 \usepackage{tikz}
 \usetikzlibrary{calc}
 \usepackage[hidelinks]{hyperref}
-\usepackage{orcidlink}
 
 \graphicspath{{../figures/}}
 
@@ -28,45 +27,45 @@
 \newcommand{\xmark}{--}
 
 % ---------------------------------------------------------------------------
-% Author contact details: fill these in before submission.
-\newcommand{\emailA}{email@example.com}  % Ayushman Bhattacharya
-\newcommand{\emailB}{email@example.com}  % Anwesha Chakraborty
-\newcommand{\emailC}{email@example.com}  % Srija Das
-\newcommand{\emailD}{email@example.com}  % Vivek Yadav
-\newcommand{\emailE}{email@example.com}  % Shinjan Kundu
-\newcommand{\emailF}{email@example.com}  % Bidisha Bhabani
-\newcommand{\orcidA}{0000-0000-0000-0000}
-\newcommand{\orcidB}{0000-0000-0000-0000}
-\newcommand{\orcidC}{0000-0000-0000-0000}
-\newcommand{\orcidD}{0000-0000-0000-0000}
-\newcommand{\orcidE}{0000-0000-0000-0000}
-\newcommand{\orcidF}{0000-0000-0000-0000}
-\newcommand{\affil}{\textit{Dept. of Computer Science and Engineering}\\\textit{JIS University}\\Kolkata, India}
+% Author contact details. An empty ORCID prints no ORCID line.
+\newcommand{\emailA}{ayushman.elixpo@gmail.com}            % Ayushman Bhattacharya
+\newcommand{\emailB}{anwesha.elixpo@gmail.com}             % Anwesha Chakraborty
+\newcommand{\emailC}{email@example.com}                    % Srija Das (pending)
+\newcommand{\emailD}{vivek.elixpo@gmail.com}               % Vivek Yadav
+\newcommand{\emailE}{email@example.com}                    % Shinjan Kundu (pending)
+\newcommand{\emailF}{bidisha.bhabani@jisuniversity.ac.in}  % Bidisha Bhabani
+\newcommand{\orcidA}{}
+\newcommand{\orcidB}{}
+\newcommand{\orcidC}{}
+\newcommand{\orcidD}{}
+\newcommand{\orcidE}{}
+\newcommand{\orcidF}{}
+\newcommand{\orcidline}[1]{\edef\orcidtmp{#1}\ifx\orcidtmp\empty\else\\ORCID: #1\fi}
+% One author: name, then ORCID (if given), affiliation and email.
+\newcommand{\authorblock}[3]{%
+  \begin{tabular}[t]{@{}c@{}}
+    {\normalsize #1}\orcidline{#3}\\
+    \textit{Dept. of Computer Science and Engineering}\\
+    \textit{JIS University}, Kolkata, India\\
+    #2
+  \end{tabular}}
 % ---------------------------------------------------------------------------
 
 \begin{document}
 
 \title{TrustFed-IoV: A Secure, Trust- and Energy-Aware Hierarchical Federated Learning Framework for the Internet of Vehicles}
 
-\author{
-\IEEEauthorblockN{Ayushman Bhattacharya\,\orcidlink{\orcidA}}
-\IEEEauthorblockA{\affil\\\emailA}
-\and
-\IEEEauthorblockN{Anwesha Chakraborty\,\orcidlink{\orcidB}}
-\IEEEauthorblockA{\affil\\\emailB}
-\and
-\IEEEauthorblockN{Srija Das\,\orcidlink{\orcidC}}
-\IEEEauthorblockA{\affil\\\emailC}
-\and
-\IEEEauthorblockN{Vivek Yadav\,\orcidlink{\orcidD}}
-\IEEEauthorblockA{\affil\\\emailD}
-\and
-\IEEEauthorblockN{Shinjan Kundu\,\orcidlink{\orcidE}}
-\IEEEauthorblockA{\affil\\\emailE}
-\and
-\IEEEauthorblockN{Bidisha Bhabani\,\orcidlink{\orcidF}}
-\IEEEauthorblockA{\affil\\\emailF}
-}
+\author{%
+\footnotesize
+\setlength{\tabcolsep}{7pt}%
+\begin{tabular}{@{}ccc@{}}
+\authorblock{Ayushman Bhattacharya}{\emailA}{\orcidA} &
+\authorblock{Anwesha Chakraborty}{\emailB}{\orcidB} &
+\authorblock{Srija Das}{\emailC}{\orcidC} \\
+\rule{0pt}{16pt}\authorblock{Vivek Yadav}{\emailD}{\orcidD} &
+\authorblock{Shinjan Kundu}{\emailE}{\orcidE} &
+\authorblock{Bidisha Bhabani}{\emailF}{\orcidF}
+\end{tabular}}
 
 \maketitle
 
@@ -507,6 +506,6 @@ Future work will evaluate the framework on real driving datasets and traces from
 The complete source code of TrustFed-IoV, the configuration of every experiment, the per-round metrics and per-seed summaries behind all tables and figures, and the exact software environment are openly available under the MIT License at \url{https://github.com/Circuit-Overtime/trustfed-iov} \cite{trustfed2026code}.
 
 \bibliographystyle{IEEEtran}
-\bibliography{references,software}
+\bibliography{../references,software}
 
 \end{document}
