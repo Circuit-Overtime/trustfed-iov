@@ -231,11 +231,55 @@ TrustFed-IoV organises the IoV as the four-tier hierarchy of Fig.~\ref{fig:archi
 
 \subsection{Network, Energy and Data Model}
 
-\textit{Mobility and channel.} Vehicles follow a Manhattan model on a $2\times2$~km grid with 250~m blocks, turn at intersections with probabilities $(0.25, 0.5, 0.25)$ and cruise at 8--22~m/s with a mean-reverting speed. An RSU covers 350~m. The V2I channel uses log-distance path loss with exponent 2.7 and 4~dB log-normal shadowing at 5.9~GHz, 23~dBm transmit power and $-95$~dBm noise; the rate is the Shannon capacity of a 10~MHz channel capped at 27~Mbit/s. Transfers are split into 1500-byte packets sent with stop-and-wait ARQ (at most four attempts) and a logistic packet-success curve in SNR. A transfer fails if a packet exhausts its retries, the vehicle leaves coverage before the last packet (its position is extrapolated over the training time), or its battery runs out. Malicious vehicles forward only 30\% of the V2V packets they are asked to relay.
+\textit{Mobility.} Vehicles follow a Manhattan model on a $2000 \times 2000$~m map with streets every 250~m. At an intersection a vehicle goes straight with probability 0.5 and turns left or right with probability 0.25 each (directions that leave the map are excluded). Each vehicle has a cruising speed $\bar v_i \sim \mathcal{U}[8, 22]$~m/s, and its speed follows a mean-reverting random walk with step $\Delta t = 1$~s:
+\begin{equation}
+v_i(t{+}\Delta t) = \mathrm{clip}\big(v_i(t) + 0.2\,\Delta t\,(\bar v_i - v_i(t)) + \xi_i,\ v_{\min}, v_{\max}\big),
+\label{eq:speed}
+\end{equation}
+with $\xi_i \sim \mathcal{N}(0, 0.6^2\Delta t)$. RSUs sit at intersections spread evenly over the map and are grouped into $E$ regions by $k$-means. A vehicle associates with its nearest RSU and is covered within $d_{\mathrm{RSU}} = 350$~m.
 
-\textit{Energy.} Each on-board unit has a 3000~J battery that starts at 5--100\% charge and a CPU at 1--3~GHz. Training costs $E^{\mathrm{cmp}}_i = \kappa C_i f_i^2$ with $C_i$ proportional to model size, local samples and epochs; radio energy is $(P_{tx}/\eta_{\mathrm{PA}} + P_c)$ times airtime, and a baseline draw of 0.5--1~W runs throughout. A vehicle below 15\% battery cannot be selected.
+\textit{Channel.} The V2I link uses log-distance path loss with log-normal shadowing \cite{rappaport2002wireless},
+\begin{equation}
+PL(d) = PL(d_0) + 10\,n\log_{10}(d/d_0) + X_\sigma, \quad X_\sigma \sim \mathcal{N}(0, \sigma^2),
+\label{eq:pathloss}
+\end{equation}
+with $d_0 = 1$~m, $n = 2.7$, $\sigma = 4$~dB and $PL(d_0)$ the free-space loss at 5.9~GHz. With transmit power $P_{tx} = 23$~dBm and noise $N_0 = -95$~dBm, $\mathrm{SNR}(d) = P_{tx} - PL(d) - N_0$, and the rate over $B = 10$~MHz is
+\begin{equation}
+R(d) = \min\big(B\log_2(1 + 10^{\mathrm{SNR}(d)/10}),\ R_{\max}\big)
+\label{eq:rate}
+\end{equation}
+for $d \le d_{\mathrm{RSU}}$ and $R(d) = 0$ outside coverage, with $R_{\max} = 27$~Mbit/s, the highest IEEE 802.11p / C-V2X rate in a 10~MHz channel. A packet succeeds with probability
+\begin{equation}
+p_{\mathrm{succ}}(d) = \big(1 + \exp(-(\mathrm{SNR}(d) - \theta)/s)\big)^{-1},
+\label{eq:psucc}
+\end{equation}
+a logistic packet-error waterfall with $\theta = -2$~dB and $s = 1.5$~dB.
 
-\textit{Data and models.} Because no public dataset pairs driving-behaviour labels with mobility and network conditions, the framework generates 12\,000 windows of 12 time steps of 8 telemetry signals (speed, acceleration, brake, steering, jerk, RPM, lane offset, headway) from class-specific physical processes for four behaviours: normal, aggressive, drowsy and distracted. Classes overlap by design. 20\% is held out for testing, and the rest is split over vehicles with Dirichlet($\alpha{=}0.5$) label skew. Each vehicle reports a data-quality score $D_i = 0.5\min(n_i/n_{\max},1) + 0.5\,H(\mathbf{y}_i)/\log C$ from its size and label entropy. The default local model is an MLP with about 21k parameters; a 1D-CNN, an LSTM and a small Transformer are also available.
+\textit{Transfers.} A model of $b$ bytes is sent as $\lceil b/1500 \rceil$ packets with one shadowing draw per transfer and stop-and-wait ARQ of at most four attempts per packet. Its latency is
+\begin{equation}
+L = N_{\mathrm{att}}\big(8 \cdot 1500 / R + t_{\mathrm{MAC}}\big) + t_{\mathrm{bh}},
+\label{eq:latency}
+\end{equation}
+with $N_{\mathrm{att}}$ the total number of attempts, $t_{\mathrm{MAC}} = 0.1$~ms and backhaul delay $t_{\mathrm{bh}} = 20$~ms. A transfer fails if a packet exhausts its retries, if the vehicle is uncovered at the start or leaves coverage before the last packet (for uploads its position is extrapolated over the training time), or if its battery cannot pay for the next attempt. Every second, each alive vehicle with a neighbour within 300~m is asked to relay a Poisson(4) number of V2V packets at 2~mJ each; honest vehicles forward 95\% of them and malicious vehicles 30\%.
+
+\textit{Energy.} Each on-board unit has a 3000~J battery whose initial charge is drawn from 5--100\%, and a CPU frequency $f_i \sim \mathcal{U}[1, 3]$~GHz. Local training follows the CMOS dynamic-power model
+\begin{equation}
+E^{\mathrm{cmp}}_i = \kappa\, C_i f_i^2, \quad C_i = c_p\, |\mathbf{w}|\, n_i\, e, \quad t^{\mathrm{cmp}}_i = C_i / f_i,
+\label{eq:ecomp}
+\end{equation}
+with $\kappa = 10^{-27}$, $c_p = 2000$ cycles per parameter per sample, $|\mathbf{w}|$ model parameters, $n_i$ local samples and $e$ epochs. Radio energy is
+\begin{equation}
+E^{\mathrm{tx}}_i = \big(P_{tx}/\eta_{\mathrm{PA}} + P_c\big)\, t^{\mathrm{air}}_i,
+\label{eq:etx}
+\end{equation}
+with amplifier efficiency $\eta_{\mathrm{PA}} = 0.35$ and circuit power $P_c = 0.5$~W; receiving costs half as much. A baseline draw of 0.5--1~W (sensing, beaconing) runs throughout. An empty battery kills the vehicle, and a vehicle below 15\% battery cannot be selected.
+
+\textit{Data and models.} Because no public dataset pairs driving-behaviour labels with mobility and network conditions, the framework generates 12\,000 windows of 12 time steps of 8 telemetry signals (speed, acceleration, brake, steering, jerk, RPM, lane offset, headway) from class-specific physical processes for four behaviours: normal, aggressive, drowsy and distracted. Classes overlap by design. 20\% is held out for testing, and the rest is split over vehicles with Dirichlet($\alpha{=}0.5$) label skew. Before partitioning, the cloud keeps a 200-sample root dataset drawn from the training split. Each vehicle reports a data-quality score from its size and label entropy,
+\begin{equation}
+D_i = 0.5\min\!\big(n_i / n_{\max}, 1\big) + 0.5\, H(\mathbf{y}_i) / \log C,
+\label{eq:dq}
+\end{equation}
+with $n_{\max}$ the largest local dataset and $C = 4$ classes. The default local model is an MLP (hidden layers 128 and 64, about 21k parameters); a 1D-CNN (two 32-channel convolutions, about 4.2k parameters), a single-layer LSTM (48 units) and a two-layer Transformer encoder (dimension 32, four heads) are also available. Local training is one epoch of SGD with batch size 32 and learning rate 0.05.
 
 \textit{Threat model.} A random 30\% of the vehicles is malicious, skips DP and runs one of five attacks with scale $s{=}5$: label flipping ($y \rightarrow C{-}1{-}y$), Gaussian noise matched to honest statistics, sign flipping ($-s\Delta_i$), scaling ($s\Delta_i$) and free riding (no training, near-zero noise, a fivefold claimed sample count and $D_i{=}1$). RSUs, edges and cloud are honest-but-curious, and the root dataset is unknown to the attacker.
 
@@ -309,7 +353,24 @@ with $\gamma{=}0.3$, normalises $w_i = \tilde w_i/\sum_j \tilde w_j$, and clips 
 s_i = \min\!\Big(1, \frac{\mathrm{median}_j \lVert\Delta_j\rVert}{\lVert\Delta_i\rVert}\Big), \qquad \Delta_e = \sum_{i\in\mathcal{P}_e} w_i\, s_i\, \Delta_i.
 \label{eq:clip}
 \end{equation}
-An update that points away from the reference therefore receives zero weight even if its sender's long-term trust is still above the threshold, and an attacker with non-zero weight can shift the aggregate by at most $w_i$ times the median norm. The cloud combines regional updates weighted by the samples of \emph{accepted} vehicles only, so over-claiming free riders cannot inflate a region, and applies the server rule of FedAvg, FedProx, FedNova, FedDyn or SCAFFOLD \cite{mcmahan2017fedavg,li2020fedprox,wang2020fednova,acar2021feddyn,karimireddy2020scaffold}. FedNova's step normalisation is applied per edge, and client state (FedDyn, SCAFFOLD) is committed only when the update is accepted. The edge can instead run FedAvg, the median, the trimmed mean or Multi-Krum as baselines.
+An update that points away from the reference therefore receives zero weight even if its sender's long-term trust is still above the threshold, and an attacker with non-zero weight can shift the aggregate by at most $w_i$ times the median norm. The cloud combines regional updates weighted by the samples of \emph{accepted} vehicles only, so over-claiming free riders cannot inflate a region, and applies the server rule of FedAvg, FedProx, FedNova, FedDyn or SCAFFOLD \cite{mcmahan2017fedavg,li2020fedprox,wang2020fednova,acar2021feddyn,karimireddy2020scaffold}. The edge can instead run FedAvg, the median or trimmed mean (trim ratio 0.2), or Multi-Krum with $f = \lfloor 0.2n \rfloor$ assumed attackers, as baselines.
+
+\textit{Server rules.} Let $p_i$ be the normalised aggregation weight. FedAvg \cite{mcmahan2017fedavg} and FedProx \cite{li2020fedprox} (proximal term $\frac{\mu}{2}\lVert\mathbf{w} - \mathbf{w}_g\rVert^2$, $\mu = 0.01$) apply
+\begin{equation}
+\mathbf{w} \leftarrow \mathbf{w} + \textstyle\sum_i p_i \Delta_i.
+\label{eq:fedavg}
+\end{equation}
+FedNova \cite{wang2020fednova} normalises each update by its number of local steps $a_i$,
+\begin{equation}
+\mathbf{w} \leftarrow \mathbf{w} + \tau_{\mathrm{eff}} \textstyle\sum_i p_i \Delta_i / a_i, \qquad \tau_{\mathrm{eff}} = \textstyle\sum_i p_i a_i,
+\label{eq:fednova}
+\end{equation}
+which each edge applies to its own vehicles so that the hierarchical rule equals the flat one under sample weights. In FedDyn \cite{acar2021feddyn} each client adds $-\langle\mathbf{g}_i, \mathbf{w}\rangle + \frac{\alpha_d}{2}\lVert\mathbf{w} - \mathbf{w}_g\rVert^2$ ($\alpha_d = 0.01$) to its loss and updates $\mathbf{g}_i \leftarrow \mathbf{g}_i - \alpha_d \Delta_i$; the server keeps
+\begin{equation}
+\mathbf{h} \leftarrow \mathbf{h} - \tfrac{\alpha_d}{N}\textstyle\sum_{i\in\mathcal{P}} \Delta_i, \qquad \mathbf{w} \leftarrow \mathbf{w} + \textstyle\sum_i p_i \Delta_i - \mathbf{h}/\alpha_d.
+\label{eq:feddyn}
+\end{equation}
+SCAFFOLD \cite{karimireddy2020scaffold} corrects local gradients with control variates, uploads $\Delta\mathbf{c}_i$ alongside $\Delta_i$ and updates $\mathbf{c} \leftarrow \mathbf{c} + \frac{1}{N}\sum_{i\in\mathcal{S}} \Delta\mathbf{c}_i$ over accepted clients. For every algorithm, client state ($\mathbf{g}_i$, $\mathbf{c}_i$) is committed only when the server accepts the update, so a rejected or lost update cannot corrupt it. With trust weighting the effective hierarchical weight of a client is $(n_e/N)\, w_i / \sum_{j\in e} w_j$, which approximates the flat weight; this follows the two-level averaging of HierFAVG \cite{liu2020hierfavg}.
 
 \subsection{Sketch-Based Secure Aggregation}
 
@@ -318,7 +379,9 @@ The trust module needs per-vehicle quality scores and norms, but secure aggregat
 \mathbf{m}_i = \sum_{j\in\mathcal{G}, j>i} \mathrm{PRG}(k_{ij}) - \sum_{j\in\mathcal{G}, j<i} \mathrm{PRG}(k_{ij}),
 \label{eq:mask}
 \end{equation}
-where $k_{ij}$ comes from Diffie--Hellman key agreement \cite{bonawitz2017secagg}. The masks cancel in the group sum. Each secret key is Shamir-shared \cite{shamir1979share} with threshold $t = \max(3, \lceil 0.6|\mathcal{G}|\rceil)$, so the dangling masks of a vehicle that drops after phase~1 are removed by interpolation. Groups are formed per RSU, merged when smaller than three, and a sum is released only if at least three members survive. Vehicles rejected on their sketch never upload the full masked update.
+where $k_{ij}$ comes from Diffie--Hellman key agreement \cite{bonawitz2017secagg}. The masks cancel in the group sum. Each secret key is Shamir-shared \cite{shamir1979share} with threshold $t = \max(3, \lceil 0.6|\mathcal{G}|\rceil)$, so the dangling masks of a vehicle that drops after phase~1 are removed by interpolation. Groups are formed per RSU, merged when smaller than three, and a sum is released only if at least three members survive, so the edge never learns a single vehicle's update; it then renormalises the sum by the surviving weight mass. Vehicles rejected on their sketch never upload the full masked update.
+
+The simulation makes documented simplifications: masks are real-valued rather than elements of a finite ring, the key-agreement group is the Mersenne prime $2^{61}{-}1$ (not cryptographically sized), there is no double masking, and vehicles are assumed to sketch the update they mask. Coordinate-wise rules cannot operate on masked data and fall back to weighted averaging under secure aggregation, while Krum is evaluated on the sketches. SCAFFOLD control variates are sent in plaintext and are not covered.
 
 \begin{figure}[t]
 \centering
@@ -329,16 +392,32 @@ where $k_{ij}$ comes from Diffie--Hellman key agreement \cite{bonawitz2017secagg
 
 \subsection{Differential Privacy}
 
-Honest vehicles clip their update to norm $C$ and add Gaussian noise $\mathcal{N}(0, \sigma_i^2\mathbf{I})$ \cite{abadi2016dpsgd}. Without secure aggregation each vehicle adds $\sigma_i = \sigma C$ (local DP, LDP). Under secure aggregation every released sum contains at least three vehicles, so $\sigma_i = \sigma C/\sqrt{3}$ suffices for each observed sum to carry noise $\sigma C$ (distributed DP, SA+DP); trust weights then act as a binary gate. Since trust-based selection is not uniform sampling, no subsampling amplification is claimed. After $K$ compositions the guarantee at $\delta = 10^{-5}$ is \cite{mironov2017rdp,canonne2020discrete}
+Honest vehicles clip their update to norm $C$ and add Gaussian noise \cite{abadi2016dpsgd}:
+\begin{equation}
+\tilde\Delta_i = \Delta_i \min\!\Big(1, \frac{C}{\lVert\Delta_i\rVert}\Big) + \mathcal{N}(0, \sigma_i^2\mathbf{I}),
+\label{eq:dp}
+\end{equation}
+with $\sigma_i = \sigma C$ for local DP and $\sigma_i = \sigma C/\sqrt{3}$ under secure aggregation.
+Without secure aggregation every vehicle adds the full noise (local DP, LDP), so every update is protected and robust rules are post-processing. Under secure aggregation every released sum contains at least three vehicles and has sensitivity $C$, so $\sigma C/\sqrt{3}$ per vehicle gives each observed sum noise of at least $\sigma C$ (distributed DP, SA+DP); trust weights then act as a binary gate and clipping factors are one. Since trust-based selection is not uniform sampling, no subsampling amplification is claimed. After $K$ compositions the guarantee at $\delta = 10^{-5}$ is \cite{mironov2017rdp,canonne2020discrete}
 \begin{equation}
 \varepsilon = \min_{\alpha \in \{2,\dots,256\}} \Big( \frac{K\alpha}{2\sigma^2} + \ln\!\big(1 - \tfrac{1}{\alpha}\big) - \frac{\ln\delta + \ln\alpha}{\alpha - 1} \Big),
 \label{eq:rdp}
 \end{equation}
-a per-vehicle worst case. Empirical leakage is measured with a loss-threshold membership-inference attack \cite{yeom2018mia}, reported as ROC-AUC (0.5 means no leakage).
+a per-vehicle worst case that assumes participation in every round; malicious vehicles skip clipping and noise. Empirical leakage is measured with a loss-threshold membership-inference attack \cite{yeom2018mia} on up to 1000 training samples of honest participants (members) and 1000 test samples (non-members), reported as ROC-AUC, where 0.5 means no measurable leakage.
 
 \subsection{Communication Compression}
 
-Uploads can be compressed by top-$k$ sparsification \cite{stich2018sparsified} (10\% of coordinates as index--value pairs), unbiased stochastic $b$-bit quantisation \cite{alistarh2017qsgd} ($b{=}8$, per-tensor scale), or both. Error feedback keeps the residual $\mathbf{e}_i \leftarrow (\Delta_i + \mathbf{e}_i) - \mathcal{Q}(\Delta_i + \mathbf{e}_i)$ for the next round. Adaptive frequency, inspired by LAG \cite{chen2018lag}, skips an upload whose norm is below half of the fleet-wide moving average, or below average when the SNR is under 5~dB, for at most two consecutive rounds.
+Uploads can be compressed by top-$k$ sparsification \cite{stich2018sparsified}, which sends the $\lceil 0.1d \rceil$ largest-magnitude coordinates as (32-bit index, value) pairs, by unbiased stochastic quantisation \cite{alistarh2017qsgd}, or by both. With $L = 2^{b-1} - 1$ levels ($b = 8$) and per-tensor scale $\kappa_s = \max_j |v_j|$, each value is sent as
+\begin{equation}
+\hat v_j = \mathrm{sign}(v_j)\,\frac{\kappa_s}{L}\,\ell_j, \qquad \mathbb{E}[\hat v_j] = v_j,
+\label{eq:quant}
+\end{equation}
+where $\ell_j = \lfloor L|v_j|/\kappa_s \rfloor$ is rounded up with probability equal to its fractional part. Error feedback keeps what was not sent,
+\begin{equation}
+\mathbf{e}_i \leftarrow (\Delta_i + \mathbf{e}_i) - \mathcal{Q}(\Delta_i + \mathbf{e}_i),
+\label{eq:ef}
+\end{equation}
+and adds it to the next update, so no information is lost permanently. Adaptive frequency, inspired by LAG \cite{chen2018lag}, skips an upload whose norm is below half of the fleet-wide moving average, or below average when the SNR is under 5~dB, for at most two consecutive rounds.
 
 \subsection{Implementation}
 
@@ -349,19 +428,44 @@ TrustFed-IoV is an installable Python package built on PyTorch \cite{paszke2019p
 
 \subsection{Setup}
 
-All experiments use the default scenario of Table~\ref{tab:params}: 30 global rounds, half of the eligible vehicles per round, FedAvg as server rule, the MLP, trust- and energy-aware selection with a GRU predictor and trust-weighted hierarchical aggregation; each variant changes only the setting named. Every configuration is run with seeds 42--46 and reported as mean $\pm$ standard deviation. The headline metric is the mean test accuracy over the last five rounds (last-5 accuracy). Attack resilience is last-5 accuracy under attack divided by the clean last-5 accuracy of the same defence and seed; a malicious vehicle is detected if its final trust is below 0.35. Differences smaller than one standard deviation are treated as indistinguishable.
+All experiments use the default scenario of Table~\ref{tab:params}: 30 global rounds, half of the eligible vehicles per round, FedAvg as server rule, the MLP, trust- and energy-aware selection with a GRU predictor and trust-weighted hierarchical aggregation; each variant changes only the setting named. Every configuration is run with seeds 42--46 and reported as mean $\pm$ standard deviation. The headline metric is the mean test accuracy over the last five rounds (last-5 accuracy). Attack resilience is last-5 accuracy under attack divided by the clean last-5 accuracy of the same defence and seed; a malicious vehicle is detected if its final trust is below 0.35. Differences smaller than one standard deviation are treated as indistinguishable. Table~\ref{tab:metrics} defines every metric; accuracy-type metrics are macro-averaged over the four classes on the held-out test set. All runs were executed on a CPU-only Linux machine with Python 3.12 and PyTorch 2.15.
+
+\begin{table}[t]
+\centering
+\caption{Evaluation metrics.}
+\label{tab:metrics}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{5.7cm}@{}}
+\toprule
+Metric & Definition \\
+\midrule
+Acc (last 5) & Mean test accuracy over the last 5 rounds \\
+Rounds to 0.80 & First round with test accuracy $\ge 0.80$ (mean over seeds that reach it) \\
+Poisoning success & Label flip: fraction of test samples predicted as the flipped label; untargeted: $1 -$ resilience \\
+Attack resilience & Last-5 accuracy under attack / clean last-5 accuracy, same defence and seed \\
+Detection P / R & Malicious vehicles flagged by final trust $< 0.35$ \\
+Upload / total traffic & Application bytes on the V2I link, including sketches and control variates \\
+Energy & Training, radio and baseline battery energy of all vehicles \\
+Operational vehicles & Alive with battery $\ge 15\%$ at the end of the run \\
+Latency & Max over accepted vehicles of download + training + upload \\
+V2I PDR & Delivered / sent V2I packets \\
+$\varepsilon$ & $(\varepsilon, \delta)$-DP after all rounds, $\delta = 10^{-5}$ \\
+MIA AUC & ROC-AUC of a loss-threshold membership attack \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{table}[t]
 \centering
 \caption{Default simulation and learning parameters.}
 \label{tab:params}
 \footnotesize
-\begin{tabular}{ll}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
 \toprule
 Parameter & Value \\
 \midrule
 Vehicles / RSUs / edges & 40 / 8 / 2 \\
-Map, block, RSU range & 2000\,m$^2$ grid, 250\,m, 350\,m \\
+Map, block, RSU range & 2000\,m $\times$ 2000\,m, 250\,m, 350\,m \\
 Speed, round duration & 8--22\,m/s, 10\,s \\
 Bandwidth, carrier, max rate & 10\,MHz, 5.9\,GHz, 27\,Mbit/s \\
 Battery, initial charge, CPU & 3000\,J, 5--100\%, 1--3\,GHz \\
@@ -369,7 +473,13 @@ Dataset & 12\,000 windows, $12\times8$, 4 classes \\
 Partition, root dataset & Dirichlet $\alpha{=}0.5$, 200 samples \\
 Rounds, clients per round & 30, 50\% of eligible \\
 Local training & 1 epoch, batch 32, SGD lr 0.05 \\
+Path-loss exponent, shadowing & 2.7, 4\,dB \\
+Packet size, max attempts & 1500\,B, 4 \\
+Mobility predictor & GRU, history 5, horizon 10 \\
 $\alpha, \beta, \gamma$; $T_{\mathrm{th}}$; trust EMA & 0.5, 0.2, 0.3; 0.35; 0.6 \\
+Trust factor weights (fwd, $q$, rel, mob, par) & 0.15, 0.40, 0.15, 0.15, 0.15 \\
+Selection temperature, exploration & 0.1, 0.1 \\
+Sketch size, Shamir threshold & 128, $\max(3, \lceil 0.6|\mathcal{G}|\rceil)$ \\
 Attackers, attack scale & 30\%, 5 \\
 DP clip, $\delta$ & 1.0 (0.5 in Sec.~\ref{sec:privacy}), $10^{-5}$ \\
 Top-$k$ ratio, quantisation & 0.1, 8 bits \\
@@ -465,34 +575,105 @@ Top-$k$ + quant. & 3.08 $\pm$ 0.16 & 8.0$\times$ & 0.765 $\pm$ 0.017 \\
 \caption{Privacy settings (no attack; DP clip $C = 0.5$).}
 \label{tab:privacy}
 \footnotesize
-\begin{tabular}{lccc}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
 \toprule
-Setting & Acc (last 5) & $\varepsilon$ & MIA AUC \\
+Setting & Acc (last 5) & $\varepsilon$ & MIA AUC & Upload (MB) \\
 \midrule
-No privacy & 0.771 $\pm$ 0.026 & -- & 0.501 \\
-Secure aggregation & 0.774 $\pm$ 0.027 & -- & 0.498 \\
-LDP, $\sigma{=}0.1$ & 0.710 $\pm$ 0.033 & 3010 & 0.503 \\
-LDP, $\sigma{=}0.3$ & 0.578 $\pm$ 0.024 & 343 & 0.496 \\
-SA+DP, $\sigma{=}0.1$ & 0.759 $\pm$ 0.011 & 3010 & 0.505 \\
-SA+DP, $\sigma{=}0.3$ & 0.644 $\pm$ 0.027 & 343 & 0.496 \\
-SA+DP, $\sigma{=}1.0$ & 0.398 $\pm$ 0.065 & 40 & 0.509 \\
+No privacy & 0.771 $\pm$ 0.026 & -- & 0.501 & 24.68 \\
+Secure aggregation & 0.774 $\pm$ 0.027 & -- & 0.498 & 17.57 \\
+LDP, $\sigma{=}0.05$ & 0.758 $\pm$ 0.019 & 12\,010 & 0.492 & 24.75 \\
+LDP, $\sigma{=}0.1$ & 0.710 $\pm$ 0.033 & 3\,010 & 0.503 & 25.05 \\
+LDP, $\sigma{=}0.3$ & 0.578 $\pm$ 0.024 & 343 & 0.496 & 24.72 \\
+SA+DP, $\sigma{=}0.1$ & 0.759 $\pm$ 0.011 & 3\,010 & 0.505 & 10.22 \\
+SA+DP, $\sigma{=}0.3$ & 0.644 $\pm$ 0.027 & 343 & 0.496 & 7.50 \\
+SA+DP, $\sigma{=}0.5$ & 0.527 $\pm$ 0.019 & 130 & 0.488 & 8.49 \\
+SA+DP, $\sigma{=}1.0$ & 0.398 $\pm$ 0.065 & 40 & 0.509 & 7.40 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textit{Privacy.}\label{sec:privacy} Secure aggregation is free in accuracy (Table~\ref{tab:privacy}) and even reduces upload by 29\% (24.68 to 17.57~MB) because vehicles rejected on their sketch never send the full update. At equal budget, distributed DP is clearly more accurate than local DP: 0.759 vs.\ 0.710 at $\varepsilon = 3010$ and 0.644 vs.\ 0.578 at $\varepsilon = 343$, thanks to the $\sqrt{3}$ smaller per-vehicle noise. The budgets themselves are large; with about ten participants per round, single-digit $\varepsilon$ would require more noise than the model tolerates, so meaningful formal guarantees need larger cohorts. The membership-inference AUC is 0.49--0.51 in every setting, including no protection, which indicates little overfitting rather than proof of privacy.
+\textit{Privacy.}\label{sec:privacy} Secure aggregation is free in accuracy (Table~\ref{tab:privacy}) and even reduces upload by 29\% (24.68 to 17.57~MB) because vehicles rejected on their sketch never send the full update. At equal budget, distributed DP is clearly more accurate than local DP: 0.759 vs.\ 0.710 at $\varepsilon = 3010$ and 0.644 vs.\ 0.578 at $\varepsilon = 343$, thanks to the $\sqrt{3}$ smaller per-vehicle noise (Fig.~\ref{fig:privacy}). SA+DP settings also upload less (7.4--10.2~MB), since noisy updates are more often rejected on their sketch.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{privacy_accuracy.png}
+\caption{Test accuracy per round for each privacy setting, mean and standard deviation over five seeds.}
+\label{fig:privacy}
+\end{figure}
+
+ The budgets themselves are large; with about ten participants per round, single-digit $\varepsilon$ would require more noise than the model tolerates, so meaningful formal guarantees need larger cohorts. The membership-inference AUC is 0.49--0.51 in every setting, including no protection, which indicates little overfitting rather than proof of privacy.
 
 \subsection{Selection, Hierarchy and Local Models}
 
-Without attackers, all six selection policies reach 0.771--0.790 accuracy, within about one standard deviation. Their effect is on transfer reliability: random and trust-only selection achieve a V2I delivery ratio of 0.860 and 0.864, while every policy that uses predicted stability and channel quality reaches 0.902--0.908, because it avoids vehicles about to leave coverage. On the regular Manhattan grid, the CV predictor matches the GRU (0.908 both). Energy-aware selection keeps the most vehicles operational at the end of training (26.0 vs.\ 24.2 for random), a modest effect at $\beta = 0.2$.
+\begin{table}[t]
+\centering
+\caption{Client selection policies (no attack; PDR: V2I delivery ratio, Oper.: operational vehicles at the end).}
+\label{tab:selection}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Policy & Acc (last 5) & PDR & Oper. & Energy (J) \\
+\midrule
+Random & 0.775 $\pm$ 0.014 & 0.860 & 24.2 $\pm$ 2.6 & 20\,484 \\
+Trust & 0.783 $\pm$ 0.028 & 0.864 & 24.2 $\pm$ 2.6 & 20\,461 \\
+Energy & 0.780 $\pm$ 0.028 & 0.902 & \textbf{26.0 $\pm$ 2.1} & 21\,931 \\
+Trust + energy (GRU) & 0.771 $\pm$ 0.026 & \textbf{0.908} & 25.2 $\pm$ 1.9 & 21\,138 \\
+Trust + energy (CV) & 0.790 $\pm$ 0.007 & \textbf{0.908} & 25.0 $\pm$ 2.9 & 21\,004 \\
+Trust + energy (none) & 0.777 $\pm$ 0.025 & 0.874 & 24.4 $\pm$ 3.4 & 20\,776 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-With one edge round per cloud round, hierarchical and flat FL are indistinguishable in accuracy (0.771 vs.\ 0.785), traffic and latency, so the edge tier, which enables per-region trust and secure aggregation, costs nothing. Two edge rounds raise accuracy to 0.822 $\pm$ 0.019, the best of all configurations, and reach 0.80 in 16.2 instead of about 26 rounds, at 1.81$\times$ the traffic, 1.38$\times$ the energy, twice the latency and 19.4 instead of 25.2 operational vehicles at the end.
+\textit{Client selection.} Without attackers, all six selection policies in Table~\ref{tab:selection} reach 0.771--0.790 accuracy, within about one standard deviation; the value of trust-aware selection lies in robustness under attack, not in clean accuracy. Their effect is on transfer reliability: random and trust-only selection achieve a V2I delivery ratio of 0.860 and 0.864, while every policy that uses predicted stability and channel quality reaches 0.902--0.908, because it avoids vehicles about to leave coverage. On the regular Manhattan grid, the CV predictor matches the GRU (0.908 both). Energy-aware selection keeps the most vehicles operational at the end of training (26.0 vs.\ 24.2 for random), a modest effect at $\beta = 0.2$. Physical battery depletion is the same for every policy (about 38 of 40 vehicles alive after 30 rounds), since it occurs among vehicles that start nearly empty and never qualify, and the half-network lifetime is not reached within 30 rounds by any policy.
 
-Among local models, the MLP, 1D-CNN and Transformer reach similar accuracy (0.771, 0.788, 0.780). The CNN, with about a fifth of the MLP's parameters, transmits 4.6$\times$ less data (11.2 vs.\ 51.3~MB), uses 44\% less energy and keeps 29.2 vehicles operational, the best of all experiments; the LSTM lags at 0.642. Model size therefore dominates the communication and energy cost of the federation.
+\begin{table}[t]
+\centering
+\caption{Flat vs.\ hierarchical aggregation (no attack; MB: total traffic).}
+\label{tab:hierarchy}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Architecture & Acc (last 5) & Rnds to 0.8 & MB & Lat. (s) \\
+\midrule
+Flat & 0.785 $\pm$ 0.024 & 26.6 $\pm$ 2.2 & 51.91 & 9.64 \\
+Hierarchical & 0.771 $\pm$ 0.026 & 26.0 $\pm$ 6.7 & 51.34 & 9.59 \\
+Hier., 2 edge rnds & \textbf{0.822 $\pm$ 0.019} & \textbf{16.2 $\pm$ 4.8} & 92.85 & 19.88 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Hierarchy.}
+
+With one edge round per cloud round, hierarchical and flat FL are indistinguishable in accuracy (0.771 vs.\ 0.785), traffic and latency (Table~\ref{tab:hierarchy}), so the edge tier, which enables per-region trust and secure aggregation, costs nothing. Two edge rounds raise accuracy to 0.822 $\pm$ 0.019, the best of all configurations, and reach 0.80 in 16.2 instead of about 26 rounds, at 1.81$\times$ the traffic, 1.38$\times$ the energy, twice the latency and 19.4 instead of 25.2 operational vehicles at the end.
+
+\begin{table}[t]
+\centering
+\caption{Local model architectures (no attack; MB: total traffic).}
+\label{tab:models}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Model & Acc (last 5) & Rnds to 0.8 & MB & Energy (J) \\
+\midrule
+MLP & 0.771 $\pm$ 0.026 & 26.0 $\pm$ 6.7 & 51.34 & 21\,138 \\
+1D-CNN & \textbf{0.788 $\pm$ 0.026} & 15.8 $\pm$ 6.3 & \textbf{11.24} & \textbf{11\,797} \\
+LSTM & 0.642 $\pm$ 0.015 & not reached & 29.52 & 16\,220 \\
+Transformer & 0.780 $\pm$ 0.051 & \textbf{13.6 $\pm$ 6.8} & 45.09 & 19\,555 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Local models.} The MLP, 1D-CNN and Transformer reach similar accuracy (0.771, 0.788, 0.780; Table~\ref{tab:models}). The CNN, with about a fifth of the MLP's parameters, transmits 4.6$\times$ less data (11.2 vs.\ 51.3~MB), uses 44\% less energy, cuts round latency from 9.59 to 2.36~s and keeps 29.2 vehicles operational, the best of all experiments. The Transformer converges fastest but varies most across seeds, and the LSTM lags at 0.642 and is still improving at round 30. Model size therefore dominates the communication and energy cost of the federation. As a non-federated reference, XGBoost \cite{chen2016xgboost} on hand-crafted summary features reaches 0.931 $\pm$ 0.006 trained centrally and 0.901 $\pm$ 0.006 as a one-shot federated ensemble that bypasses the trust and privacy pipeline. The task thus permits accuracy above 0.90, so the neural models are limited by the 30-round federated budget and input representation rather than by the task itself.
 
 \subsection{Discussion and Limitations}\label{sec:limits}
 
-A practical deployment would combine the efficient elements, a compact model, compressed uploads, FedDyn and secure aggregation, and spend part of the savings on extra edge rounds where accuracy matters more than lifetime. Several limitations apply. The dataset, mobility and channel are simulated, so the results support relative comparisons rather than absolute claims, and the CV--GRU parity is likely specific to grid mobility. With 40 vehicles and five seeds, differences of one or two points are not resolved. The baselines use random selection, so part of the network-metric gap is due to selection, although the accuracy gaps under attack far exceed the effect of selection alone. Only non-adaptive attacks are evaluated; attackers that align poisoned updates with the reference direction or behave honestly until trusted are not, and the root dataset is assumed clean. Finally, secure aggregation uses real-valued masks, sketch--mask consistency is assumed rather than enforced, and SCAFFOLD control variates are sent in plaintext.
+\textit{Trade-offs.} The most accurate configuration (two edge rounds) is also the most expensive and leaves the fewest vehicles operational, whereas the cheapest (CNN model, compressed uploads) match the default accuracy at a fraction of the cost. A practical deployment would combine the efficient elements, a compact model, compressed uploads, FedDyn and secure aggregation, and spend part of the savings on extra edge rounds where accuracy matters more than lifetime. Secure aggregation is effectively free, while differential privacy costs accuracy already at budgets too large to be meaningful, although distributed DP shifts this trade-off favourably. Finally, asymmetric smoothing and forgiveness keep detection precision high so that honest vehicles with temporary connectivity problems are not excluded, at the price of slower recall; since accuracy is protected by the update-level checks, this balance suits training, but revoking attacker credentials would need a longer observation period or faster decay.
+
+\textit{Limitations.} The dataset, mobility and channel are simulated, so the results support relative comparisons rather than absolute claims, and the CV--GRU parity is likely specific to grid mobility. With 40 vehicles and five seeds, differences of one or two points are not resolved. The baselines use random selection, so part of the network-metric gap is due to selection, although the accuracy gaps under attack far exceed the effect of selection alone. Only non-adaptive attacks are evaluated; attackers that align poisoned updates with the reference direction or behave honestly until trusted are not, and the root dataset is assumed clean. Finally, secure aggregation uses real-valued masks, sketch--mask consistency is assumed rather than enforced, and SCAFFOLD control variates are sent in plaintext.
 
 % ===========================================================================
 \section{Conclusion and Future Scope}\label{sec:conclusion}
