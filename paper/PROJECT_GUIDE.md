@@ -1,5 +1,28 @@
 # TrustFed-IoV: Project Guide
 
+## Slide map
+
+| Slide | Topic | Presenter | Guide section |
+|---|---|---|---|
+| 1–3 | Title, contents, introduction | Ayushman | 1, 2 |
+| 4 | Literature review | Anwesha | 2a |
+| 5 | Gap analysis | Anwesha | 2a |
+| 6 | Objectives | Anwesha | 2a |
+| 7 | Architecture | Vivek | 3 |
+| 8 | One round (simulator, energy, data) | Vivek | 3, 4.1, 4.2 |
+| 9 | Trust model | Ayushman | 4.4 |
+| 10 | Selection and aggregation | Vivek | 4.5, 4.6, 4.7 |
+| 11 | Privacy | Srija | 4.8 |
+| 12 | Compression and setup | Shinjan | 4.9, 4.2 |
+| 13 | Attack results | Anwesha | 4.3, 5 |
+| 14 | Why it works | Ayushman | 4.4, 5 |
+| 15 | Algorithms and compression results | Shinjan | 5 |
+| 16 | Privacy, selection, hierarchy results | Srija | 5 |
+| 17 | Conclusion / future scope | Ayushman / Shinjan | 6, 7 |
+| 18–19 | References, thank you | Ayushman | – |
+
+Code paths below are relative to the repo root; `file:line` points at the exact line.
+
 ## 1. Summary
 
 **Title:** TrustFed-IoV: A Secure, Trust- and Energy-Aware Hierarchical Federated Learning Framework for the Internet of Vehicles.
@@ -36,7 +59,27 @@
 
 Each problem is studied separately in the literature. This project combines all of them in one pipeline and measures the combined effect.
 
+## 2a. Literature, gaps, objectives (slides 4–6)
+
+| Area | Works | Missing for IoV |
+|---|---|---|
+| Non-IID FL | FedAvg, FedProx, FedNova, FedDyn, SCAFFOLD | Assume honest clients, flat topology |
+| Robust aggregation | Krum, median, trimmed mean | No memory; need honest majority in every group |
+| Trust bootstrapping | FLTrust (root dataset) | Per-round only; needs plaintext updates |
+| Vehicular reputation | Kang et al. (beta reputation) | Used for selection only, not weighting; no mobility |
+| Privacy | Secure aggregation, Shamir, DP-SGD, RDP | Hides the updates defences need |
+| Communication | Top-k, DGC, QSGD, LAG | Tested in honest, flat settings |
+| Hierarchical / vehicular FL | HierFAVG, FedCS, Lu et al. | No trust, battery or dwell time |
+
+**Gaps:** (1) robustness without memory; (2) trust uses only network or only model evidence, and only for selection; (3) privacy vs. robustness; (4) resources optimised separately.
+
+**Novelty claim:** persistent multi-factor trust that drives both selection and aggregation, computed from sketches so it works inside secure aggregation, evaluated jointly with compression, energy and mobility in one simulator.
+
+**Objectives (7):** trust-based selection; energy-aware participation; trust-weighted aggregation; privacy; communication efficiency; mobility awareness; hierarchical FL.
+
 ## 3. Architecture and one round
+
+**Slides 7–8.** Code: round loop `trustfed/core/runner.py:387` (`run_round`); eligibility `runner.py:408`; selection call `runner.py:422`; attack applied `runner.py:373`; DP noise `runner.py:473`; cloud reference `runner.py:453`; edge aggregate `runner.py:512`; forgiveness `runner.py:549`; cloud aggregate `runner.py:562`. Edge server `trustfed/core/hierarchy.py:215`, cloud server `hierarchy.py:488`.
 
 | Tier | Count | Role |
 |---|---|---|
@@ -58,6 +101,7 @@ A 60 s warm-up before round 1 trains the mobility predictor.
 ## 4. Mechanisms (by presenter)
 
 ### 4.1 Simulation (Vivek)
+**Slide 8.** Code: mobility `trustfed/sim/mobility.py:47`; channel `trustfed/sim/channel.py:37` (path loss `:51`, rate `:68`, packet success `:78`); packets/transfer `trustfed/sim/network.py:153`; energy `trustfed/sim/energy.py:51` (training `:76`, radio `:86`); forwarding / reliability reputation `network.py:108` / `:112`; settings `trustfed/config.py:50` (min battery).
 - **Mobility:** Manhattan grid 2000 × 2000 m, 250 m blocks. At intersections: straight 0.5, left/right 0.25 each. Speed 8–22 m/s, mean-reverting random walk.
 - **Channel:** log-distance path loss (exponent 2.7), 4 dB shadowing, 5.9 GHz, 23 dBm transmit, −95 dBm noise, 10 MHz. Rate = Shannon capacity, capped at 27 Mbit/s.
 - **Packets:** 1500 bytes, up to 4 attempts. Transfer fails if a packet runs out of retries, the vehicle leaves coverage, or the battery dies.
@@ -65,6 +109,7 @@ A 60 s warm-up before round 1 trains the mobility predictor.
 - **V2V relaying:** honest vehicles forward 95%, malicious 30%.
 
 ### 4.2 Data and models (Shinjan)
+**Slides 8, 12.** Code: generator `trustfed/data/iov_dataset.py:165`, class order `iov_dataset.py:42`; Dirichlet split `trustfed/data/partition.py:58`; data quality `partition.py:101`; models `trustfed/models/nets.py` (MLP `:20`, CNN `:38`, LSTM `:57`, Transformer `:70`); local training `trustfed/fl/client.py:81`; XGBoost `trustfed/models/xgb.py`.
 - **Dataset:** synthetic driving telemetry (no public dataset has behaviour labels plus mobility and network data).
   - Sample = 12 time steps × 8 signals (speed, acceleration, brake, steering, jerk, RPM, lane offset, headway).
   - 4 classes: normal, aggressive, drowsy, distracted.
@@ -76,6 +121,7 @@ A 60 s warm-up before round 1 trains the mobility predictor.
 - **Data quality:** `D = 0.5·min(n/n_max, 1) + 0.5·(label entropy / log 4)`.
 
 ### 4.3 Threat model (Anwesha)
+**Slide 13.** Code: `trustfed/security/attacks.py` (label flip `:58`, sign flip / scaling / Gaussian `:66`, free rider claims `:80`); applied in `runner.py:373`; malicious relaying `network.py:76`.
 - 30% malicious. They skip DP and forward only 30% of relayed packets.
 - Attacks (scale 5):
 
@@ -90,6 +136,7 @@ A 60 s warm-up before round 1 trains the mobility predictor.
 - Servers are honest-but-curious. The attacker does not know the root dataset.
 
 ### 4.4 Trust model (Ayushman)
+**Slides 9, 14.** Code: `trustfed/security/trust.py` — raw trust `:112`, quality gate `:117`, EMA up/down `:160`, quality score `:184` (ReLU `:227`, size penalty `:235–236`); cohort normalisation `trustfed/core/hierarchy.py:142`; trust update at edge `hierarchy.py:330`; failed-transfer penalty `hierarchy.py:306`; forgiveness `runner.py:549`; weights and threshold `trustfed/config.py:108–121`.
 Start at 0.5. Five factors in [0, 1]:
 
 | Factor | Weight | Measured as |
@@ -115,17 +162,20 @@ Start at 0.5. Five factors in [0, 1]:
 - Trust < 0.35: excluded from selection.
 
 ### 4.5 Energy score and mobility prediction (Vivek)
+**Slide 10.** Code: energy score `trustfed/security/energy_aware.py:22`; predictor `trustfed/sim/predictor.py:75` (fit `:168`, dwell `:228`, stability `:246`).
 - `E = 0.4·battery + 0.2·CPU/3GHz + 0.2·stability + 0.2·SNR/30dB`.
 - Predictor: GRU (default), LSTM, Transformer, constant velocity, or off. Input: last 5 positions/velocities. Output: next 10 s, as a correction on top of constant velocity.
 - `stability = predicted seconds in current RSU coverage / 10`.
 
 ### 4.6 Client selection (Vivek)
+**Slide 10.** Code: `trustfed/security/selection.py` — score `:78`, threshold filter and exploration `:120`, Gumbel-top-k `:123`.
 - Score `s = (0.5·T + 0.2·E + 0.2·S) / 0.9`.
 - Trust < 0.35 removed first.
 - 10% of slots random (exploration); rest sampled from softmax(score / 0.1) without replacement (Gumbel-top-k).
 - Policies compared: random, trust, energy, trust_energy (default), trust_energy with CV predictor, trust_energy without predictor.
 
 ### 4.7 Aggregation (Anwesha: edge; Shinjan: cloud rules)
+**Slides 10, 15.** Code: edge weights `trustfed/core/hierarchy.py:232` (zero weight for wrong direction `:254`); `trust_weights` `trustfed/security/aggregation.py:30`; clipping `hierarchy.py:341` / `aggregation.py:108`; baselines `aggregation.py` (median `:58`, trimmed mean `:70`, Krum `:81`); cloud merge `hierarchy.py:511`; server rules `trustfed/fl/algorithms.py` (FedAvg `:54`, FedProx `:112`, FedNova `:118`, FedDyn `:135`, SCAFFOLD `:154`).
 **Edge:**
 - Weight `w = 0.5·T + 0.2·E + 0.3·D`; 0 if trust < 0.35 or the update points away from the reference.
 - Every update clipped to the cohort median norm (this neutralises scaling).
@@ -145,6 +195,7 @@ Start at 0.5. Five factors in [0, 1]:
 Sample counts and FedDyn/SCAFFOLD state use only accepted updates. Client state is saved only if the update is accepted.
 
 ### 4.8 Privacy (Srija)
+**Slides 11, 16.** Code: sketch `trustfed/core/hierarchy.py:136` (128 dims `:94`, used at `:320`); RSU masked sum `hierarchy.py:175` (threshold `:195`); `trustfed/security/privacy.py` — DP `clip_and_noise` `:55`, RDP accountant `:108`, Shamir `:158` / `:183`, `SecureAggregator` `:202`, mask `:260`, unmask `:272`; MIA `trustfed/eval/metrics.py:92`.
 Secure aggregation hides updates, but trust needs to inspect them. Solution: two phases.
 1. **Sketch:** each vehicle uploads a 128-number random projection (JL sketch) of its update. It keeps lengths and angles approximately, so the edge computes quality, trust and clipping from it.
 2. **Masked upload:** edge returns `w_i`, `s_i`; vehicle uploads `w_i·s_i·Δ_i + mask_i`.
@@ -161,12 +212,15 @@ Secure aggregation hides updates, but trust needs to inspect them. Solution: two
 **Simplifications:** real-valued masks (not finite field); small key group (prime 2⁶¹−1); sketch assumed to match the masked update; SCAFFOLD control variates unprotected.
 
 ### 4.9 Compression (Shinjan)
+**Slides 12, 15.** Code: `trustfed/security/compression.py` — compressor `:35`, compress (top-k + quantise + residual) `:73`, quantise `:57`, adaptive frequency `:150` / `:193`.
 - **Top-k:** largest 10% of values as (index, value).
 - **Quantisation:** QSGD-style 8-bit stochastic rounding (unbiased).
 - **Error feedback:** unsent part added to the next update.
 - **Adaptive frequency:** skip if update < 0.5× fleet average norm, or SNR < 5 dB and update below average. Max 2 skips in a row.
 
 ## 5. Results
+
+**Slides 13–16.** All numbers: `results/paper/SUMMARY.md`; per-run files `results/paper/<suite>/<variant>/seed<N>/summary.json`; metrics code `trustfed/eval/metrics.py` (attack success `:61`, resilience `:85`, detection `:127`).
 
 Mean over 5 seeds. Headline metric: accuracy averaged over the last 5 rounds.
 
@@ -238,6 +292,14 @@ Mean over 5 seeds. Headline metric: accuracy averaged over the last 5 rounds.
 **Why synthetic data?** No public dataset with behaviour labels plus mobility and network data. Physical processes with class overlap and noise; XGBoost reaches 0.93, so it is learnable but not trivial.
 
 **Why Dirichlet α = 0.5?** Standard non-IID benchmark (Hsu et al. 2019); strongly skewed class mix per vehicle.
+
+**Why FedAvg as the default cloud rule if FedDyn is best?** Same rule as the baseline, so the comparison isolates our security layer; stateless (vehicles come and go); needs only a sum, so it fits secure aggregation. FedDyn is the recommended option when non-IID drift dominates.
+
+**Does the attacker do damage before its trust drops?** No. An update pointing away from the reference gets weight 0 in the same round (`hierarchy.py:254`). Trust only stops it being selected later.
+
+**Selection score vs. aggregation weight?** Selection (before training) uses stability S: will the upload arrive. Aggregation (after upload) uses data quality D: how useful is the update.
+
+**Compute cost?** MLP has 20,932 parameters (~84 KB). 30 rounds run in ~1.1 s on a laptop CPU; a full run with setup ~10 s; all 280 runs ~6 min of round time.
 
 **Why is FedDyn best?** Its regulariser corrects drift toward each vehicle's skewed local optimum. 80% in about half the rounds, no extra traffic.
 
