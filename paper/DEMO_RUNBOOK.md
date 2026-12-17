@@ -1,7 +1,8 @@
 # Demo Runbook: TrustFed-IoV (Group 16)
 
 Ayushman runs the laptop: all commands and all code. Anwesha explains Demo B while Ayushman runs it.
-All commands tested on 17 Dec 2026. CPU only, offline, each under 15 s.
+Solo fallback: if Anwesha is not available, Ayushman says her Demo B lines too; nothing else changes.
+All commands re-tested on 17 Dec 2026 (numbers below match exactly). CPU only, offline, each under 15 s.
 
 `[DO]` = what to type or open. `[SAY]` = what to say, word for word.
 
