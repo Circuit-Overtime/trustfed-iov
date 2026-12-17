@@ -44,11 +44,20 @@ Also open, each in its own window, ready to alt-tab:
 
 | Time | What | Who |
 |---|---|---|
-| 0:00 – 0:12 | Slides 1–12: problem, literature, gaps, objectives, methodology | split, see section 6 |
-| 0:12 – 0:17 | Slides 13–16: results | |
-| 0:17 – 0:24 | **Live demo** (section 4) | Ayushman drives, one person narrates |
-| 0:24 – 0:26 | Slide 17 conclusion, slide 19 thank you | |
-| 0:26 – end | Questions; extras from section 5 only if asked | |
+| 0:00 – 0:03 | Slides 1–3: title, contents, introduction | Ayushman |
+| 0:03 – 0:06 | Slides 4–6: literature review, gaps, objectives | Anwesha |
+| 0:06 – 0:09 | Slides 7–8: architecture, one round | Vivek |
+| 0:09 – 0:11 | Slide 9: trust model | Ayushman |
+| 0:11 – 0:12 | Slide 10: selection and aggregation | Vivek |
+| 0:12 – 0:14 | Slide 11: privacy | Srija |
+| 0:14 – 0:15 | Slide 12: compression and setup | Shinjan |
+| 0:15 – 0:17 | Slide 13: attack results | Anwesha |
+| 0:17 – 0:18 | Slide 14: why it works | Ayushman |
+| 0:18 – 0:19 | Slide 15: algorithms and compression | Shinjan |
+| 0:19 – 0:20 | Slide 16: privacy, selection, hierarchy | Srija |
+| 0:20 – 0:27 | **Live demo**: Demo A (sign flip), Demo B (label flip) | Ayushman drives and narrates A; Anwesha narrates B |
+| 0:27 – 0:29 | Slide 17: conclusion (Ayushman), future scope (Shinjan); slides 18–19 | Ayushman, Shinjan |
+| 0:29 – end | Questions: each person answers for their own part (section 6) | all |
 
 If you are given less time, cut the demo to Demo A only (4 minutes).
 
@@ -159,19 +168,17 @@ Show `results/demo/free_rider/trust.png`. Free riders upload near-empty updates,
 
 **"Where do the numbers in the report come from?"** `results/paper/SUMMARY.md`: every table, averaged over 5 seeds, with the exact environment in `results/paper/environment.json`.
 
-## 6. Who presents what (suggested)
+## 6. Who presents what
 
-| Slides | Topic | Speaker |
+| Person | Slides | Owns in Q&A (code and report) |
 |---|---|---|
-| 1–3 | Title, contents, introduction | |
-| 4–6 | Literature review, gaps, objectives | |
-| 7–9 | Architecture, one round, trust model | |
-| 10–12 | Selection and weights, privacy, compression and setup | |
-| 13–16 | Results | |
-| Demo, 17 | Live demo, conclusion | Ayushman |
+| Ayushman | 1–3, 9, 14, demo A, 17 (conclusion), 18–19 | trust model, edge/cloud tiers and runner, benchmarks; overall design |
+| Anwesha | 4–6, 13, demo B narration | threat model and the 5 attacks, robust and trust-weighted aggregation, literature |
+| Vivek | 7, 8, 10 | simulator (mobility, channel, packets, energy), mobility predictor, energy score, client selection |
+| Srija | 11, 16 | secure aggregation, Shamir sharing, differential privacy, RDP accountant, membership inference |
+| Shinjan | 12, 15, 17 (future scope) | dataset and models, the 5 FL algorithms, compression |
 
-Fill in the names so each member presents their own part of the work. The speaker notes in the PPTX
-(notes pane in PowerPoint) give 3–4 sentences for every slide.
+The speaker notes in the PPTX (notes pane in PowerPoint) give 3–4 sentences for every slide.
 
 ## 7. Five numbers to remember
 
