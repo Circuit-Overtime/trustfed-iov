@@ -55,7 +55,7 @@ One round = 10 s of simulated time:
 
 A 60 s warm-up before round 1 trains the mobility predictor.
 
-## 4. Mechanisms (by owner)
+## 4. Mechanisms (by presenter)
 
 ### 4.1 Simulation (Vivek)
 - **Mobility:** Manhattan grid 2000 × 2000 m, 250 m blocks. At intersections: straight 0.5, left/right 0.25 each. Speed 8–22 m/s, mean-reverting random walk.
@@ -211,43 +211,7 @@ Mean over 5 seeds. Headline metric: accuracy averaged over the last 5 rounds.
 6. Detection recall ~0.7 after 30 rounds (trust decays slowly by design; bad updates still get weight 0 immediately).
 7. Constant-velocity predictor matched the GRU (grid mobility is regular).
 
-## 7. Commands
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-
-pytest -q                                              # 137 tests
-trustfed run --config configs/smoke.yaml               # 3-round check
-trustfed run --config configs/default.yaml --plot      # full framework
-trustfed run -c configs/default.yaml --set security.attack=sign_flip security.malicious_frac=0.3
-trustfed compare --configs configs/attack_label_flip_fedavg.yaml configs/attack_label_flip_trustfed.yaml --out results/label_flip
-python experiments/run_benchmarks.py --suite all --seeds 42 43 44 45 46 --jobs 6 --out results/paper
-cd paper && make figures docx                          # report
-```
-
-Each run writes `metrics.csv`, `trust.csv`, `summary.json`, `config.yaml`.
-
-## 8. Code map and ownership
-
-| Folder | Contents | Owner |
-|---|---|---|
-| `trustfed/sim/` | mobility, channel, energy, packets/ARQ/relaying, mobility predictor | Vivek |
-| `trustfed/data/` | synthetic dataset, Dirichlet split | Shinjan |
-| `trustfed/models/` | MLP, CNN, LSTM, Transformer, XGBoost | Shinjan |
-| `trustfed/fl/` | local training, 5 server rules | Shinjan |
-| `trustfed/security/trust.py` | trust model | Ayushman |
-| `trustfed/security/energy_aware.py`, `selection.py` | energy score, selection | Vivek |
-| `trustfed/security/attacks.py`, `aggregation.py` | attacks, robust and trust-weighted aggregation | Anwesha |
-| `trustfed/security/privacy.py` | secure aggregation, Shamir, DP, RDP | Srija |
-| `trustfed/security/compression.py` | top-k, quantisation, error feedback, adaptive frequency | Shinjan |
-| `trustfed/core/` | RSU / edge / cloud tiers, runner | Ayushman |
-| `experiments/` | benchmark and trust-plot scripts | Ayushman |
-| `trustfed/eval/`, `configs/`, `tests/`, `paper/` | metrics, plots, configs, tests, report | all |
-
-Report: Ayushman writes Ch 1, 2, 6 and the Ch 4 overview, trust and implementation sections. Everyone else writes their topic's part of Ch 3, Ch 4 and Ch 5. Shinjan also writes Ch 7.
-
-## 9. Viva questions
+## 7. Viva questions
 
 **Why FL instead of uploading data?** Privacy (location and driving style identify people), bandwidth, latency.
 
@@ -287,7 +251,7 @@ Report: Ayushman writes Ch 1, 2, 6 and the Ch 4 overview, trust and implementati
 
 **Next steps?** Real data and traffic simulators (SUMO + network simulator), finite-field secure aggregation with sketch-consistency proofs, adaptive attackers, larger fleets for DP, learned trust weights, real on-board hardware.
 
-## 10. Glossary
+## 8. Glossary
 
 | Term | Meaning |
 |---|---|

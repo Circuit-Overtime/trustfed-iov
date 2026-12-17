@@ -123,8 +123,8 @@ Notes: the compression total includes the uncompressed model download; uploads a
 
 | Person | Slides | Q&A topics |
 |---|---|---|
-| Ayushman | 1–3, 9, 14, demo A, 17 (conclusion), 18–19 | trust model, edge/cloud tiers, runner, benchmarks, overall design |
-| Anwesha | 4–6, 13, demo B | threat model, 5 attacks, robust and trust-weighted aggregation, literature |
+| Ayushman | 1–3, 9, 14, both demos (runs them), 17 (conclusion), 18–19 | trust model, overall design, all code and demo questions |
+| Anwesha | 4–6, 13, explains demo B while Ayushman runs it | threat model, 5 attacks, robust and trust-weighted aggregation, literature |
 | Vivek | 7, 8, 10 | simulator, mobility predictor, energy score, client selection |
 | Srija | 11, 16 | secure aggregation, Shamir, DP, RDP accountant, membership inference |
 | Shinjan | 12, 15, 17 (future scope) | dataset, models, 5 FL algorithms, compression |
